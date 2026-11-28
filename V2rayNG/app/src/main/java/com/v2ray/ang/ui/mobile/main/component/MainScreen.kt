@@ -32,6 +32,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.R
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.vm.MainViewModel
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
@@ -69,6 +77,14 @@ fun MainScreen(
         mutableStateOf<ServerDeleteTarget?>(null)
     }
     var showUpdateSubDialog by remember { mutableStateOf(false) }
+    // InetPulse: simple home (big connect button) by default; the full server list stays one tap away.
+    var simpleHome by rememberSaveable {
+        mutableStateOf(MmkvManager.decodeSettingsBool(AppConfig.PREF_INETPULSE_SIMPLE_HOME, true))
+    }
+    val setSimpleHome: (Boolean) -> Unit = { enabled ->
+        simpleHome = enabled
+        MmkvManager.encodeSettings(AppConfig.PREF_INETPULSE_SIMPLE_HOME, enabled)
+    }
 
     var shareTarget by remember { mutableStateOf<Triple<String, ProfileItem, Boolean>?>(null) }
     val removeServer: (String, String) -> Unit = { guid, profileName ->
@@ -155,6 +171,12 @@ fun MainScreen(
                 onNavigate = { route ->
                     scope.launch { drawerState.close() }
                     onNavigate(route)
+                },
+                onSimpleHome = if (simpleHome) null else {
+                    {
+                        scope.launch { drawerState.close() }
+                        setSimpleHome(true)
+                    }
                 }
             )
         }
@@ -162,7 +184,21 @@ fun MainScreen(
         Scaffold(
             contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
             topBar = {
-                MainTopBar(
+                if (simpleHome) {
+                    AppTopBar(
+                        title = stringResource(R.string.app_name),
+                        onBackClick = {},
+                        isLoading = isLoading,
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_menu_24dp),
+                                    contentDescription = stringResource(R.string.acc_open_menu)
+                                )
+                            }
+                        }
+                    )
+                } else MainTopBar(
                     isLoading = isLoading,
                     showSearch = showSearch,
                     searchQuery = searchQuery,
@@ -195,7 +231,16 @@ fun MainScreen(
             val layoutDirection = LocalLayoutDirection.current
             val bottomBarHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
 
-            Box(Modifier.fillMaxSize()) {
+            if (simpleHome) {
+                SimpleHome(
+                    groups = groups,
+                    selectedGuid = selectedGuid,
+                    isRunning = isRunning,
+                    onAction = onAction,
+                    onShowAdvanced = { setSimpleHome(false) },
+                    modifier = Modifier.padding(innerPadding)
+                )
+            } else Box(Modifier.fillMaxSize()) {
             if (groups.isNotEmpty()) {
                 Column(
                     modifier = Modifier

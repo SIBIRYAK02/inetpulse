@@ -665,12 +665,13 @@ object AngConfigManager {
         val subscriptions = MmkvManager.decodeSubscriptions()
         subscriptions.forEach {
             if (it.subscription.url == url) {
-                return 0
+                // InetPulse: the same link pasted again counts as imported, so the caller refreshes it
+                return 1
             }
         }
         val uri = URI(Utils.fixIllegalUrl(url))
         val subItem = SubscriptionItem()
-        subItem.remarks = uri.fragment ?: "import sub"
+        subItem.remarks = uri.fragment ?: "InetPulse"
         subItem.url = url
         MmkvManager.encodeSubscription("", subItem)
         return 1

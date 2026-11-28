@@ -64,7 +64,11 @@ internal val drawerItems = primaryDrawerItems + listOf(
 )
 
 @Composable
-fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) -> Unit) {
+fun MainDrawerContent(
+    drawerState: DrawerState,
+    onNavigate: (MainDestination) -> Unit,
+    onSimpleHome: (() -> Unit)? = null
+) {
     val drawerScrollState = rememberScrollState()
 
     ModalDrawerSheet(
@@ -100,6 +104,15 @@ fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) ->
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
+            }
+            if (onSimpleHome != null) {   // InetPulse: back to the simple home screen
+                NavigationDrawerItem(
+                    label = { Text(stringResource(R.string.inetpulse_simple_home)) },
+                    selected = false,
+                    onClick = onSimpleHome,
+                    icon = { Icon(painterResource(R.drawable.ic_inetpulse_home_24dp), contentDescription = null) },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
             }
             drawerItems.forEachIndexed { index, item ->
                 if (index == primaryDrawerItems.size) AppDivider()

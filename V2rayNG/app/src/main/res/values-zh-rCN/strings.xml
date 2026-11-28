@@ -591,4 +591,25 @@
     <string name="action_more">更多</string>
     <string name="action_clear">清除</string>
     <string name="connection_connected_tv">已连接</string>
+
+    <!-- InetPulse: simple home screen -->
+    <string name="inetpulse_status_connected">Connected</string>
+    <string name="inetpulse_status_disconnected">Not connected</string>
+    <string name="inetpulse_tap_to_connect">Tap to connect</string>
+    <string name="inetpulse_tap_to_disconnect">Tap to disconnect</string>
+    <string name="inetpulse_server">Server: %1$s</string>
+    <string name="inetpulse_sub_until">Subscription until %1$s</string>
+    <string name="inetpulse_sub_expired">Your subscription has ended — tap «Renew»</string>
+    <string name="inetpulse_renew">Renew</string>
+    <string name="inetpulse_support">Support</string>
+    <string name="inetpulse_advanced">All servers and settings</string>
+    <string name="inetpulse_simple_home">Simple screen</string>
+    <string name="inetpulse_no_sub_title">Add your subscription</string>
+    <string name="inetpulse_no_sub_text">In @INetPulse_bot tap «Connect InetPulse», or copy your link there and tap «Paste link».</string>
+    <string name="inetpulse_paste_link">Paste link</string>
+    <string name="inetpulse_open_bot">Open the bot</string>
+    <plurals name="inetpulse_days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
 </resources>
