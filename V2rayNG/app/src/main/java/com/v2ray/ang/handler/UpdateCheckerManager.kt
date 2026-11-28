@@ -100,7 +100,9 @@ object UpdateCheckerManager {
             assetsByAbi.firstOrNull { !it.name.contains(fDroid) }
         }
 
+        // InetPulse: releases carry arm builds plus InetPulse.apk for every ABI (emulators are x86_64)
         return asset?.browserDownloadUrl
+            ?: release.assets.firstOrNull { it.name == "InetPulse.apk" }?.browserDownloadUrl
             ?: throw IllegalStateException("No compatible APK found")
     }
 }

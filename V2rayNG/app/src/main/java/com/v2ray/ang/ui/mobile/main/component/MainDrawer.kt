@@ -55,8 +55,7 @@ internal val primaryDrawerItems = listOf(
     MainDestination.Settings
 )
 
-internal val drawerItems = primaryDrawerItems + listOf(
-    MainDestination.Promotion,
+internal val drawerItems = primaryDrawerItems + listOf(   // InetPulse: no upstream promotion link
     MainDestination.Logcat,
     MainDestination.CheckUpdate,
     MainDestination.BackupRestore,

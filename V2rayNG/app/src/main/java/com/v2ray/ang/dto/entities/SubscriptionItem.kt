@@ -6,8 +6,9 @@ data class SubscriptionItem(
     var enabled: Boolean = true,
     val addedTime: Long = System.currentTimeMillis(),
     var lastUpdated: Long = -1,
-    var autoUpdate: Boolean = false,
-    var updateInterval: Long = 1440, // in minutes, default to 24 hours
+    // InetPulse: on by default, hourly — the bot moves people to a new server when one is blocked
+    var autoUpdate: Boolean = true,
+    var updateInterval: Long = 60, // in minutes
     var prevProfile: String? = null,
     var nextProfile: String? = null,
     var filter: String? = null,

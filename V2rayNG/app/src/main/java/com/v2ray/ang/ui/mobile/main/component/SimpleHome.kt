@@ -63,10 +63,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
 import com.v2ray.ang.R
+import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.UpdateCheckerManager
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
@@ -90,6 +93,28 @@ private val NeonHaze = Color(0xFF5B3FD6)
 private val WarnColor = Color(0xFFFFB547)
 private const val DAY_MS = 86_400_000.0
 private val CardMaxWidth = 420.dp
+private const val UPDATE_RECHECK_MS = 6 * 60 * 60 * 1000L
+
+/** Last «is there a newer InetPulse» answer, kept for the process so the screen does not ask GitHub on every visit. */
+private object InetPulseUpdateCache {
+    @Volatile var checkedAt = 0L
+    @Volatile var result: CheckUpdateResult? = null
+}
+
+private suspend fun findAppUpdate(): CheckUpdateResult? {
+    val now = System.currentTimeMillis()
+    if (now - InetPulseUpdateCache.checkedAt < UPDATE_RECHECK_MS) return InetPulseUpdateCache.result
+    val result = try {
+        UpdateCheckerManager.checkForUpdate(false).takeIf { it.hasUpdate && !it.downloadUrl.isNullOrBlank() }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (e: Exception) {
+        null   // no network or GitHub unreachable: just no banner
+    }
+    InetPulseUpdateCache.checkedAt = now
+    InetPulseUpdateCache.result = result
+    return result
+}
 
 /** What the simple screen shows; read from MMKV off the main thread. */
 internal data class SimpleHomeInfo(
@@ -142,6 +167,7 @@ fun SimpleHome(
             onAction(MainAction.SelectServer(first))
         }
     }
+    val update by produceState<CheckUpdateResult?>(InetPulseUpdateCache.result) { value = findAppUpdate() }
     val botUrl = stringResource(R.string.inetpulse_bot_url)
     val supportUrl = info.supportUrl ?: botUrl
     val hasServers = info.firstGuid != null
@@ -153,6 +179,13 @@ fun SimpleHome(
             .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        update?.let { found ->
+            UpdateBanner(
+                version = found.latestVersion.orEmpty(),
+                onUpdate = { found.downloadUrl?.let { Utils.openUri(context, it) } },
+            )
+            Spacer(Modifier.height(12.dp))
+        }
         Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(
@@ -397,6 +430,32 @@ private fun SubscriptionCard(expireMillis: Long) {
                     color = if (days <= 3) WarnColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateBanner(version: String, onUpdate: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier
+            .widthIn(max = CardMaxWidth)
+            .fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.inetpulse_update_title, version),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onUpdate) {
+                Text(stringResource(R.string.inetpulse_update_button))
             }
         }
     }

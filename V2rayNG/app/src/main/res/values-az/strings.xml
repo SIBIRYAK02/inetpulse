@@ -616,4 +616,6 @@
         <item quantity="one">%d day left</item>
         <item quantity="other">%d days left</item>
     </plurals>
+    <string name="inetpulse_update_title">New version %1$s is out</string>
+    <string name="inetpulse_update_button">Update</string>
 </resources>

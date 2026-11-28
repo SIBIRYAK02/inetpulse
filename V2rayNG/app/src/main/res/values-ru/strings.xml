@@ -620,4 +620,6 @@
         <item quantity="many">Осталось %d дней</item>
         <item quantity="other">Осталось %d дня</item>
     </plurals>
+    <string name="inetpulse_update_title">Вышла новая версия %1$s</string>
+    <string name="inetpulse_update_button">Обновить</string>
 </resources>

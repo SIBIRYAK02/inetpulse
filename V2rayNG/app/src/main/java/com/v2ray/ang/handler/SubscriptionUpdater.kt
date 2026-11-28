@@ -35,6 +35,7 @@ object SubscriptionUpdater {
         context: Context = AngApplication.application,
         forceReschedule: Boolean = false
     ) {
+        enableHourlyUpdateOnce()
         val existingWorkPolicy =
             if (forceReschedule) {
                 ExistingPeriodicWorkPolicy.REPLACE
@@ -55,6 +56,23 @@ object SubscriptionUpdater {
             AppConfig.TAG,
             "SubscriptionUpdater: sync complete forceReschedule=$forceReschedule"
         )
+    }
+
+    /**
+     * InetPulse: subscriptions added before hourly updates became the default (or added by hand with
+     * auto-update off) switch to hourly auto-update once, so a server move by the bot reaches the app.
+     */
+    private fun enableHourlyUpdateOnce() {
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_INETPULSE_SUB_HOURLY, false)) return
+        MmkvManager.decodeSubscriptions().forEach { sub ->
+            val item = sub.subscription
+            if (item.url.isNotEmpty() && (!item.autoUpdate || item.updateInterval > AppConfig.INETPULSE_SUB_INTERVAL_MINUTES)) {
+                item.autoUpdate = true
+                item.updateInterval = AppConfig.INETPULSE_SUB_INTERVAL_MINUTES
+                MmkvManager.encodeSubscription(sub.guid, item)
+            }
+        }
+        MmkvManager.encodeSettings(AppConfig.PREF_INETPULSE_SUB_HOURLY, true)
     }
 
     /**
