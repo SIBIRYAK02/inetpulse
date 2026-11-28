@@ -1,10 +1,16 @@
 package com.v2ray.ang.ui.mobile.main.component
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import android.graphics.BlurMaskFilter
+import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,11 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -29,15 +33,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -54,16 +72,21 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 
 /*
  * InetPulse: простой главный экран для друзей — большая кнопка «Подключить», срок подписки,
  * «Продлить» и «Поддержка». Полный экран v2rayNG остаётся по кнопке «Все серверы и настройки».
  */
 
-private val PulseGradient = Brush.linearGradient(
-    listOf(Color(0xFF1DB4F0), Color(0xFF3A68F5), Color(0xFF8D2FF2))
-)
+// Neon colours taken from the app icon: lit tube, its hot core, the unlit tube and the violet haze.
+private val NeonCyan = Color(0xFF6BF7F2)
+private val NeonCore = Color(0xFFE8FFFE)
+private val NeonUnlit = Color(0xFF1A2A3A)
+private val NeonHaze = Color(0xFF5B3FD6)
 private val WarnColor = Color(0xFFFFB547)
 private const val DAY_MS = 86_400_000.0
 private val CardMaxWidth = 420.dp
@@ -73,7 +96,6 @@ internal data class SimpleHomeInfo(
     val loaded: Boolean = false,
     val firstGuid: String? = null,
     val selectedValid: Boolean = false,
-    val serverName: String? = null,
     val expireMillis: Long = 0L,
     val supportUrl: String? = null,
 )
@@ -89,16 +111,12 @@ private suspend fun loadSimpleHomeInfo(groups: List<GroupMapItem>, selectedGuid:
                 selectedGroupId = group.id
             }
         }
-        val serverName = if (selectedGroupId != null && selectedGuid != null) {
-            MmkvManager.decodeServerConfig(selectedGuid)?.remarks
-        } else null
         val usage = selectedGroupId?.let { MmkvManager.decodeSubscription(it)?.usageInfo }
             ?: groups.firstNotNullOfOrNull { MmkvManager.decodeSubscription(it.id)?.usageInfo }
         SimpleHomeInfo(
             loaded = true,
             firstGuid = firstGuid,
             selectedValid = selectedGroupId != null,
-            serverName = serverName,
             expireMillis = (usage?.expire ?: 0L) * 1000L,
             supportUrl = usage?.supportUrl,
         )
@@ -144,17 +162,8 @@ fun SimpleHome(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
         )
-        val serverName = info.serverName
-        if (!serverName.isNullOrBlank()) {
-            Text(
-                text = stringResource(R.string.inetpulse_server, serverName),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-        Spacer(Modifier.height(28.dp))
-        ConnectButton(
+        Spacer(Modifier.height(12.dp))
+        NeonConnectButton(
             isRunning = isRunning,
             enabled = hasServers,
             onClick = { onAction(MainAction.ToggleService) },
@@ -166,10 +175,10 @@ fun SimpleHome(
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 14.dp),
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
         if (!info.loaded) {
             // Wait for the first read so the «add subscription» card does not flash on start.
         } else if (hasServers) {
@@ -201,32 +210,155 @@ fun SimpleHome(
     }
 }
 
+/**
+ * Round connect button drawn like the app icon: a double ring with a star. Off — dark unlit tubes;
+ * on — they light up like an LED strip (short flicker, then a soft steady glow).
+ */
 @Composable
-private fun ConnectButton(isRunning: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun NeonConnectButton(isRunning: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val label = stringResource(
         if (isRunning) R.string.inetpulse_tap_to_disconnect else R.string.inetpulse_tap_to_connect
     )
-    val fill = if (isRunning) {
-        Modifier.background(PulseGradient)
-    } else {
-        Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    val glow = remember { Animatable(if (isRunning) 1f else 0f) }
+    LaunchedEffect(isRunning) {
+        if (isRunning) {
+            glow.animateTo(1f, keyframes {
+                durationMillis = 620
+                0f at 0
+                0.75f at 60
+                0.12f at 130
+                0.9f at 220
+                0.3f at 300
+                1f at 440
+            })
+            while (true) {
+                glow.animateTo(0.82f, tween(1700, easing = FastOutSlowInEasing))
+                glow.animateTo(1f, tween(1700, easing = FastOutSlowInEasing))
+            }
+        } else {
+            glow.animateTo(0f, tween(260))
+        }
     }
-    Box(
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, label = "neonPress")
+    Spacer(
         modifier = Modifier
-            .size(184.dp)
-            .alpha(if (enabled) 1f else 0.45f)
-            .clip(CircleShape)
-            .then(fill)
-            .border(3.dp, PulseGradient, CircleShape)
-            .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(if (isRunning) R.drawable.ic_stop_24dp else R.drawable.ic_play_24dp),
-            contentDescription = label,
-            tint = if (isRunning) Color.White else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(72.dp),
-        )
+            .size(260.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = if (enabled) 1f else 0.45f
+            }
+            .semantics { contentDescription = label }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClickLabel = label,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .drawWithCache {
+                val emblem = NeonEmblem(size.minDimension / 260f, Offset(size.width / 2f, size.height / 2f))
+                onDrawBehind { emblem.draw(this, glow.value) }
+            }
+    )
+}
+
+private fun starPath(cx: Float, cy: Float, outer: Float, inner: Float): Path = Path().apply {
+    for (i in 0 until 10) {
+        val r = if (i % 2 == 0) outer else inner
+        val a = -PI / 2 + i * PI / 5
+        val x = cx + (r * cos(a)).toFloat()
+        val y = cy + (r * sin(a)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+/** Geometry and paints of the emblem in a 260-unit square, built once per size. */
+private class NeonEmblem(private val u: Float, private val c: Offset) {
+    private val outerR = 96f * u
+    private val innerR = 88f * u
+    private val ringW = 5f * u
+    private val ring2W = 2.6f * u
+    private val starW = 4.6f * u
+    private val star = starPath(c.x, c.y + 4f * u, 50f * u, 20f * u)
+    private val starNative = star.asAndroidPath()
+    private val gridClip = Path().apply { addOval(Rect(c, innerR)) }
+    private val haze = Brush.radialGradient(
+        listOf(NeonHaze.copy(alpha = 0.34f), Color.Transparent), center = c, radius = outerR * 1.3f
+    )
+    // BlurMaskFilter draws on hardware-accelerated canvases only from Android 9 (API 28); below it
+    // the glow falls back to wide translucent strokes. Remove the fallback when minSdk reaches 28.
+    private val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+    private val wideGlow = glowPaint(24f * u)
+    private val nearGlow = glowPaint(8f * u)
+
+    private fun glowPaint(radius: Float) = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeJoin = android.graphics.Paint.Join.ROUND
+        if (blurSupported) maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
+    }
+
+    private fun DrawScope.tubes(color: Color, widthMul: Float) {
+        drawCircle(color, radius = outerR, center = c, style = Stroke(width = ringW * widthMul))
+        drawCircle(color, radius = innerR, center = c, style = Stroke(width = ring2W * widthMul))
+        drawPath(star, color, style = Stroke(width = starW * widthMul, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+
+    private fun DrawScope.nativeTubes(paint: android.graphics.Paint, color: Color, widthMul: Float) {
+        paint.color = color.toArgb()
+        drawIntoCanvas { canvas ->
+            val nc = canvas.nativeCanvas
+            paint.strokeWidth = ringW * widthMul
+            nc.drawCircle(c.x, c.y, outerR, paint)
+            paint.strokeWidth = ring2W * widthMul
+            nc.drawCircle(c.x, c.y, innerR, paint)
+            paint.strokeWidth = starW * widthMul
+            nc.drawPath(starNative, paint)
+        }
+    }
+
+    fun draw(scope: DrawScope, glow: Float) {
+        scope.drawEmblem(glow)
+    }
+
+    private fun DrawScope.drawEmblem(glow: Float) {
+        val lit = glow > 0.01f
+        if (lit) {
+            drawCircle(haze, radius = outerR * 1.3f, center = c, alpha = glow)
+            clipPath(gridClip) {
+                val step = 16f * u
+                val line = NeonCyan.copy(alpha = 0.07f * glow)
+                var x = c.x - innerR
+                while (x <= c.x + innerR) {
+                    drawLine(line, Offset(x, c.y - innerR), Offset(x, c.y + innerR), u)
+                    x += step
+                }
+                var y = c.y - innerR
+                while (y <= c.y + innerR) {
+                    drawLine(line, Offset(c.x - innerR, y), Offset(c.x + innerR, y), u)
+                    y += step
+                }
+            }
+        }
+        // unlit tubes are always there, a couple of tones lighter than the background
+        tubes(NeonUnlit, 1f)
+        if (lit) {
+            if (blurSupported) {
+                nativeTubes(wideGlow, NeonCyan.copy(alpha = 0.55f * glow), 2f)
+                nativeTubes(nearGlow, NeonCyan.copy(alpha = 0.85f * glow), 1.4f)
+            } else {
+                tubes(NeonCyan.copy(alpha = 0.06f * glow), 6f)
+                tubes(NeonCyan.copy(alpha = 0.14f * glow), 3.5f)
+                tubes(NeonCyan.copy(alpha = 0.3f * glow), 1.8f)
+            }
+            tubes(NeonCyan.copy(alpha = glow), 1f)
+            tubes(NeonCore.copy(alpha = 0.8f * glow), 0.35f)
+        }
     }
 }
 

@@ -66,13 +66,13 @@ private val LightColor = lightColorScheme(
 )
 
 private val DarkColor = darkColorScheme(   // палитра InetPulse (как в кабинете)
-    primary = Color(0xFF6DB8FF), // голубой акцент
-    onPrimary = Color(0xFF0B0E21),
-    primaryContainer = Color(0xFF243A86),
-    onPrimaryContainer = Color(0xFFDCE6FF),
-    secondary = Color(0xFF3A68F5), // синий из градиента
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFF2A2F66),
+    primary = Color(0xFF6BF7F2), // неоновый бирюзовый, как на иконке
+    onPrimary = Color(0xFF03141A),
+    primaryContainer = Color(0xFF0F3A40),
+    onPrimaryContainer = Color(0xFFC9FFFC),
+    secondary = Color(0xFF3FD8E8), // бирюзовый потемнее
+    onSecondary = Color(0xFF03141A),
+    secondaryContainer = Color(0xFF123540),
     onSecondaryContainer = Color(0xFFE2E6FF),
     tertiary = Color(0xFFB98BFF), // фиолетовый из градиента
     onTertiary = Color(0xFF2A0A5C),
@@ -82,35 +82,35 @@ private val DarkColor = darkColorScheme(   // палитра InetPulse (как �
     errorContainer = Color(0xFF7A1C22),
     onError = Color(0xFF4A0007),
     onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF0B0E21), // ночной фон
+    background = Color(0xFF05060F), // почти чёрный ночной фон
     onBackground = Color(0xFFF3F5FF),
-    surface = Color(0xFF0B0E21),
+    surface = Color(0xFF05060F),
     onSurface = Color(0xFFF3F5FF),
-    surfaceVariant = Color(0xFF1B2147),
-    onSurfaceVariant = Color(0xFF9399C2),
-    outline = Color(0xFF5A6196),
-    outlineVariant = Color(0xFF262C55),
+    surfaceVariant = Color(0xFF121628),
+    onSurfaceVariant = Color(0xFF8F96B8),
+    outline = Color(0xFF3A4266),
+    outlineVariant = Color(0xFF1A1F38),
     inverseSurface = Color(0xFFF3F5FF),
-    inverseOnSurface = Color(0xFF0B0E21),
-    inversePrimary = Color(0xFF3A68F5),
+    inverseOnSurface = Color(0xFF05060F),
+    inversePrimary = Color(0xFF1A8F99),
     scrim = Color(0xFF000000),
-    surfaceTint = Color(0xFF6DB8FF),
-    surfaceContainerLowest = Color(0xFF080A18),
-    surfaceContainerLow = Color(0xFF10142C),
-    surfaceContainer = Color(0xFF151A38), // карточки
-    surfaceContainerHigh = Color(0xFF1B2147),
-    surfaceContainerHighest = Color(0xFF222852),
+    surfaceTint = Color(0xFF6BF7F2),
+    surfaceContainerLowest = Color(0xFF030409),
+    surfaceContainerLow = Color(0xFF080A16),
+    surfaceContainer = Color(0xFF0C0F1F), // карточки
+    surfaceContainerHigh = Color(0xFF121629),
+    surfaceContainerHighest = Color(0xFF181C33),
 )
 
 // Semantic Colors
 val colorPing = Color(0xFF009966) // Green
 val colorPingRed = Color(0xFFFF0099) // Pink Red
-val colorConfigType = Color(0xFF6DB8FF) // InetPulse: голубой
-val colorFabActive = Color(0xFF3A68F5) // InetPulse: синий
+val colorConfigType = Color(0xFF6BF7F2) // InetPulse: бирюзовый
+val colorFabActive = Color(0xFF2FB8C4) // InetPulse: бирюзовый
 val colorFabInactiveLight = Color(0xFF9C9C9C) // Gray
 val colorFabInactiveDark = Color(0xFF646464) // Dark Gray
 val dividerColorLight = Color(0xFFE0E0E0) // Light Gray
-val dividerColorDark = Color(0xFF262C55) // InetPulse
+val dividerColorDark = Color(0xFF1A1F38) // InetPulse
 
 object ThemeManager {
     private val _themeMode = MutableStateFlow(
