@@ -1,12 +1,15 @@
 # InetPulse: publish a GitHub release with stable APK names, so download links never change:
 #   https://github.com/SIBIRYAK02/inetpulse/releases/latest/download/InetPulse.apk
-# Run it by pushing a tag like v1.0.3 (the app's versionName).
+# Run it from Actions → «Release APK» → «Run workflow», tag like v1.0.3 (the app's versionName).
 name: Release APK
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Версия, например v1.0.3'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -112,8 +115,10 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        gh release create "$GITHUB_REF_NAME" dist/*.apk \
+        TAG="${{ inputs.tag }}"
+        gh release create "$TAG" dist/*.apk \
           --repo "$GITHUB_REPOSITORY" \
-          --title "InetPulse $GITHUB_REF_NAME" \
-          --notes "InetPulse $GITHUB_REF_NAME. InetPulse.apk — для любого Android; InetPulse-arm64-v8a.apk — поменьше, для большинства телефонов." \
+          --target "$GITHUB_SHA" \
+          --title "InetPulse $TAG" \
+          --notes "InetPulse $TAG. InetPulse.apk — для любого Android; InetPulse-arm64-v8a.apk — поменьше, для большинства телефонов." \
           --latest
