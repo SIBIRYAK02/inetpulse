@@ -34,6 +34,22 @@ import java.net.URI
 
 object AngConfigManager {
 
+    /** InetPulse: почему последнее обновление подписки не удалось — показываем человеку. */
+    @Volatile
+    var lastSubError: String? = null
+
+    private fun describeSubResponse(text: String): String {
+        val decoded = try { Utils.decode(text) } catch (e: Exception) { "" }
+        val body = if (decoded.contains("://")) decoded else text
+        val lines = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val schemes = lines.mapNotNull { l -> l.substringBefore("://", "").takeIf { it.isNotEmpty() && it.length < 15 } }
+            .groupingBy { it }.eachCount()
+        val html = text.trimStart().startsWith("<")
+        return "ответ получен (${text.length} симв., строк ${lines.size}), но серверов в нём не найдено" +
+            (if (html) ", это HTML-страница" else "") +
+            (if (schemes.isNotEmpty()) ", ссылки: " + schemes.entries.joinToString { "${it.key}×${it.value}" } else "")
+    }
+
     private data class ParsedProfile(
         val profile: ProfileItem,
         val rawConfig: String? = null,
@@ -482,6 +498,7 @@ object AngConfigManager {
      * @return Subscription update result.
      */
     fun updateConfigViaSub(it: SubscriptionCache): SubscriptionUpdateResult {
+        lastSubError = null
         try {
             // Check if disabled
             if (!it.subscription.enabled) {
@@ -552,14 +569,17 @@ object AngConfigManager {
                     )
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
+                    lastSubError = "не удалось скачать: " + (e.message ?: e.javaClass.simpleName)
                     ""
                 }
             }
             if (configText.isEmpty()) {
+                if (lastSubError == null) lastSubError = "сервер вернул пустой ответ"
                 return SubscriptionUpdateResult(failureCount = 1)
             }
 
             val count = parseConfigViaSub(configText, it.guid, false)
+            if (count <= 0) lastSubError = describeSubResponse(configText)
             if (count > 0) {
                 it.subscription.lastUpdated = System.currentTimeMillis()
                 // Replaced on every successful update so the box disappears if the panel stops sending the headers.
@@ -576,6 +596,7 @@ object AngConfigManager {
             }
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to update config via subscription", e)
+            lastSubError = "ошибка: " + (e.message ?: e.javaClass.simpleName)
             return SubscriptionUpdateResult(failureCount = 1)
         }
     }

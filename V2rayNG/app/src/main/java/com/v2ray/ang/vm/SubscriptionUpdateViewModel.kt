@@ -67,16 +67,22 @@ class SubscriptionUpdateViewModel(application: Application) : BaseViewModel(appl
                             )
                         )
 
-                    else ->
-                        toast(
-                            getString(
-                                R.string.title_update_subscription_result,
-                                result.configCount,
-                                result.successCount,
-                                result.failureCount,
-                                result.skipCount
+                    else -> {
+                        val why = AngConfigManager.lastSubError
+                        if (result.failureCount > 0 && !why.isNullOrBlank()) {
+                            toastError("Подписка не обновилась: $why")   // InetPulse: причина словами
+                        } else {
+                            toast(
+                                getString(
+                                    R.string.title_update_subscription_result,
+                                    result.configCount,
+                                    result.successCount,
+                                    result.failureCount,
+                                    result.skipCount
+                                )
                             )
-                        )
+                        }
+                    }
                 }
                 if (result.configCount > 0) {
                     SettingsChangeManager.makeSetupGroupTab()

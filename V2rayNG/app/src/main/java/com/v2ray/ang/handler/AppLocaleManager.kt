@@ -17,10 +17,21 @@ import com.v2ray.ang.enums.Language
  */
 object AppLocaleManager {
 
+    private const val PREF_INETPULSE_RU = "pref_inetpulse_ru_default"
+
     /**
      * Migrates the existing MMKV language preference and restores it before the first activity.
      */
     fun initialize(context: Context) {
+        // InetPulse: русский по умолчанию — один раз, дальше язык, выбранный в настройках, сохраняется
+        if (!MmkvManager.decodeSettingsBool(PREF_INETPULSE_RU, false)) {
+            MmkvManager.encodeSettings(PREF_INETPULSE_RU, true)
+            val current = MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE)
+            if (current == null || current == Language.AUTO.code) {
+                MmkvManager.encodeSettings(AppConfig.PREF_LANGUAGE, Language.RUSSIAN.code)
+                MmkvManager.encodeSettings(AppConfig.PREF_APP_LOCALE_MIGRATED, false)
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Api33.prepareMigration(context)
         } else {
