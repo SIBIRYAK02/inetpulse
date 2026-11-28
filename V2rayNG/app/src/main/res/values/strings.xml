@@ -597,6 +597,8 @@
 
     <!-- InetPulse: simple home screen -->
     <string name="inetpulse_bot_url" translatable="false">https://t.me/INetPulse_bot</string>
+    <!-- InetPulse: hosts whose subscription links the app picks up from the clipboard by itself, comma-separated -->
+    <string name="inetpulse_sub_hosts" translatable="false">inzuba.top</string>
     <string name="inetpulse_status_connected">Connected</string>
     <string name="inetpulse_status_disconnected">Not connected</string>
     <string name="inetpulse_tap_to_connect">Tap to connect</string>
@@ -608,8 +610,8 @@
     <string name="inetpulse_support">Support</string>
     <string name="inetpulse_advanced">All servers and settings</string>
     <string name="inetpulse_simple_home">Simple screen</string>
-    <string name="inetpulse_no_sub_title">Add your subscription</string>
-    <string name="inetpulse_no_sub_text">In @INetPulse_bot tap «Connect InetPulse», or copy your link there and tap «Paste link».</string>
+    <string name="inetpulse_no_sub_title">Add your pass</string>
+    <string name="inetpulse_no_sub_text">Open your invite link and tap «Download InetPulse» — your pass is added automatically. If you have already copied the link, tap «Paste link».</string>
     <string name="inetpulse_paste_link">Paste link</string>
     <string name="inetpulse_open_bot">Open the bot</string>
     <plurals name="inetpulse_days_left">

@@ -610,8 +610,8 @@
     <string name="inetpulse_support">Поддержка</string>
     <string name="inetpulse_advanced">Все серверы и настройки</string>
     <string name="inetpulse_simple_home">Простой экран</string>
-    <string name="inetpulse_no_sub_title">Добавь подписку</string>
-    <string name="inetpulse_no_sub_text">В боте @INetPulse_bot нажми «Подключить InetPulse» или скопируй там свою ссылку и нажми «Вставить ссылку».</string>
+    <string name="inetpulse_no_sub_title">Добавь пропуск</string>
+    <string name="inetpulse_no_sub_text">Открой ссылку-приглашение и нажми «Скачать InetPulse» — пропуск добавится сам. Если ссылка уже скопирована, нажми «Вставить ссылку».</string>
     <string name="inetpulse_paste_link">Вставить ссылку</string>
     <string name="inetpulse_open_bot">Открыть бота</string>
     <plurals name="inetpulse_days_left">

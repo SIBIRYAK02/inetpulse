@@ -674,6 +674,10 @@ object AngConfigManager {
         subItem.remarks = uri.fragment ?: "InetPulse"
         subItem.url = url
         MmkvManager.encodeSubscription("", subItem)
+        if (subscriptions.isEmpty()) {
+            // InetPulse: a newcomer's first pass (invite link, deep link or clipboard) — connect right away
+            MmkvManager.encodeSettings(AppConfig.PREF_INETPULSE_AUTOCONNECT, true)
+        }
         return 1
     }
 

@@ -33,7 +33,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -56,12 +59,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.dto.GroupMapItem
@@ -94,6 +99,15 @@ private val WarnColor = Color(0xFFFFB547)
 private const val DAY_MS = 86_400_000.0
 private val CardMaxWidth = 420.dp
 private const val UPDATE_RECHECK_MS = 6 * 60 * 60 * 1000L
+
+/** A subscription link of our service (hosts from R.string.inetpulse_sub_hosts) — safe to import silently. */
+private fun isOurSubscriptionLink(text: String, hosts: String): Boolean {
+    val uri = runCatching { java.net.URI(text) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase() ?: return false
+    if (uri.scheme != "https" || uri.path.isNullOrBlank() || uri.path == "/") return false
+    return hosts.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        .any { host == it || host.endsWith(".$it") }
+}
 
 /** Last «is there a newer InetPulse» answer, kept for the process so the screen does not ask GitHub on every visit. */
 private object InetPulseUpdateCache {
@@ -160,11 +174,31 @@ fun SimpleHome(
     val info by produceState(SimpleHomeInfo(), groups, selectedGuid) {
         value = loadSimpleHomeInfo(groups, selectedGuid)
     }
-    // Fresh install or a new subscription: choose the first server so «Подключить» works at once.
+    // Fresh install or a new subscription: choose the first server so «Подключить» works at once,
+    // and right after the very first pass was added (invite, deep link, clipboard) — connect by itself.
     LaunchedEffect(info) {
         val first = info.firstGuid
         if (info.loaded && !info.selectedValid && first != null) {
             onAction(MainAction.SelectServer(first))
+        }
+        if (info.loaded && first != null &&
+            MmkvManager.decodeSettingsBool(AppConfig.PREF_INETPULSE_AUTOCONNECT, false)
+        ) {
+            MmkvManager.encodeSettings(AppConfig.PREF_INETPULSE_AUTOCONNECT, false)
+            if (!isRunning) onAction(MainAction.ToggleService)
+        }
+    }
+    // Invite page copies the pass link when «Скачать InetPulse» is tapped: on the first start pick it
+    // up from the clipboard (Android lets an app read it only while its window has focus).
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val subHosts = stringResource(R.string.inetpulse_sub_hosts)
+    var clipboardChecked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(info.loaded, info.firstGuid, windowFocused) {
+        if (!info.loaded || info.firstGuid != null || clipboardChecked || !windowFocused) return@LaunchedEffect
+        clipboardChecked = true
+        val text = Utils.getClipboard(context).trim()
+        if (isOurSubscriptionLink(text, subHosts)) {
+            onAction(MainAction.ImportBatchConfig(text))
         }
     }
     val update by produceState<CheckUpdateResult?>(InetPulseUpdateCache.result) { value = findAppUpdate() }

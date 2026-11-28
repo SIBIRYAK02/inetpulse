@@ -63,6 +63,8 @@ object AppConfig {
     const val PREF_INETPULSE_SUB_HOURLY = "pref_inetpulse_sub_hourly"
     /** InetPulse: subscription auto-update interval, minutes. */
     const val INETPULSE_SUB_INTERVAL_MINUTES = 60L
+    /** InetPulse: the first subscription was just added — connect once the servers arrive. */
+    const val PREF_INETPULSE_AUTOCONNECT = "pref_inetpulse_autoconnect"
     const val PREF_APP_LOCALE_MIGRATED = "pref_app_locale_migrated"
     const val PREF_UI_MODE_NIGHT = "pref_ui_mode_night"
     const val PREF_DYNAMIC_COLOR = "pref_dynamic_color"
