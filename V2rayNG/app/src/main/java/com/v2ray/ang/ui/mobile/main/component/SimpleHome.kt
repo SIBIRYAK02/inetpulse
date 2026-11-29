@@ -2,8 +2,14 @@ package com.v2ray.ang.ui.mobile.main.component
 
 import android.graphics.BlurMaskFilter
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
@@ -12,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,9 +29,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +83,7 @@ import androidx.core.os.ConfigurationCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.CheckUpdateResult
+import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.InetPulseEmbeddedPass
@@ -86,6 +96,7 @@ import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
@@ -110,6 +121,7 @@ private val WarnColor = Color(0xFFFFB547)
 private const val DAY_MS = 86_400_000.0
 private val CardMaxWidth = 420.dp
 private const val UPDATE_RECHECK_MS = 6 * 60 * 60 * 1000L
+private val TopButtonSize = 40.dp
 
 /**
  * Bot link that tells the bot which pass this is: `?start=r_<subId>` (renew) or `h_<subId>` (support).
@@ -343,36 +355,41 @@ fun SimpleHome(
 }
 
 /**
- * «Обновить» chip next to «Пинг»: downloads the subscription now (new server after a move, new expiry
- * after a payment). A changed server restarts a running tunnel by itself (InetPulseNotices).
+ * Round «Обновить» button next to the ping button: downloads the subscription now (new server after a
+ * move, new expiry after a payment); the arrow turns while it works. A changed server restarts a running
+ * tunnel by itself (InetPulseNotices).
  */
 @Composable
 private fun RefreshChip(refreshing: Boolean, onClick: () -> Unit) {
     val label = stringResource(R.string.inetpulse_refresh)
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    val turn = remember { Animatable(0f) }
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            while (true) turn.animateTo(turn.value + 360f, tween(900, easing = LinearEasing))
+        } else if (turn.value % 360f != 0f) {
+            turn.animateTo(ceil(turn.value / 360f) * 360f, tween(300))
+            turn.snapTo(0f)
+        }
+    }
     Surface(
         onClick = onClick,
         enabled = !refreshing,
-        shape = RoundedCornerShape(50),
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, tint.copy(alpha = 0.5f)),
-        modifier = Modifier.semantics { contentDescription = label },
+        modifier = Modifier
+            .size(TopButtonSize)
+            .semantics { contentDescription = label },
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Box(contentAlignment = Alignment.Center) {
             Icon(
                 painter = painterResource(R.drawable.ic_refresh_24dp),
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.size(6.dp))
-            Text(
-                text = if (refreshing) "…" else label,
-                style = MaterialTheme.typography.labelLarge,
-                color = tint,
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = turn.value },
             )
         }
     }
@@ -398,47 +415,116 @@ private fun AnnounceBanner(text: String) {
     }
 }
 
+/** How long the ping button stays open with the answer before folding back into a round button. */
+internal const val PING_SHOW_MS = 5_000L
+
+/** No answer from the check this long after the tap — stop the spinner instead of turning forever. */
+private const val PING_WAIT_MS = 20_000L
+
 /**
- * Small «Пинг» chip in the top corner: while connected it measures the delay through the tunnel
- * (same check as the status bar of the full screen) and shows «120 мс» or «нет ответа».
+ * Answer the ping button should open with: the first connection test that arrived after the tap
+ * ([tapStatus] is the status at the moment of the tap, so a result left from an earlier check never
+ * opens it again — a new check is always a new [MainStatus.ConnectionTest] object), only while connected.
+ */
+internal fun pingResultToShow(tapStatus: MainStatus?, isRunning: Boolean, status: MainStatus): ConnectionTestResult? =
+    if (tapStatus != null && isRunning && status !== tapStatus) (status as? MainStatus.ConnectionTest)?.result else null
+
+/**
+ * Round ping button in the top corner: a tap measures the delay through the tunnel (same check as the
+ * status bar of the full screen), the button opens with «120 мс» or «нет ответа» for [PING_SHOW_MS]
+ * and folds back into the round stopwatch button.
  */
 @Composable
 private fun PingChip(isRunning: Boolean, status: MainStatus, onClick: () -> Unit) {
-    val result = (status as? MainStatus.ConnectionTest)?.result?.takeIf { isRunning }
-    val testing = isRunning && status is MainStatus.Testing
-    val label = when {
-        testing -> "…"
-        result == null -> stringResource(R.string.inetpulse_ping)
-        result.delayMillis >= 0 -> stringResource(R.string.inetpulse_ping_ms, result.delayMillis)
-        else -> stringResource(R.string.inetpulse_ping_fail)
+    var tapStatus by remember { mutableStateOf<MainStatus?>(null) }
+    var shown by remember { mutableStateOf<ConnectionTestResult?>(null) }
+    var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(tapStatus, isRunning, status) {
+        if (!isRunning) {
+            tapStatus = null
+            expanded = false
+            return@LaunchedEffect
+        }
+        pingResultToShow(tapStatus, isRunning, status)?.let {
+            shown = it
+            expanded = true
+            tapStatus = null
+        }
     }
-    val tint = when {
-        result == null || testing -> MaterialTheme.colorScheme.onSurfaceVariant
-        result.delayMillis < 0 -> MaterialTheme.colorScheme.error
-        result.delayMillis < 400 -> NeonCyan
+    LaunchedEffect(tapStatus) {
+        if (tapStatus != null) {
+            delay(PING_WAIT_MS)
+            tapStatus = null
+        }
+    }
+    LaunchedEffect(expanded, shown) {
+        if (expanded) {
+            delay(PING_SHOW_MS)
+            expanded = false
+        }
+    }
+    val testing = tapStatus != null
+    val neutral = MaterialTheme.colorScheme.onSurfaceVariant
+    val answer = shown
+    val answerTint = when {
+        answer == null -> neutral
+        answer.delayMillis < 0 -> MaterialTheme.colorScheme.error
+        answer.delayMillis < 400 -> NeonCyan
         else -> WarnColor
     }
+    val answerText = when {
+        answer == null -> ""
+        answer.delayMillis >= 0 -> stringResource(R.string.inetpulse_ping_ms, answer.delayMillis)
+        else -> stringResource(R.string.inetpulse_ping_fail)
+    }
+    val tint = if (expanded) answerTint else neutral
     val checkLabel = stringResource(R.string.inetpulse_ping_check)
     Surface(
-        onClick = onClick,
+        onClick = {
+            if (isRunning) {
+                expanded = false
+                tapStatus = status
+            }
+            onClick()
+        },
         enabled = !testing,
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, tint.copy(alpha = 0.5f)),
-        modifier = Modifier.semantics { contentDescription = "$checkLabel: $label" },
+        modifier = Modifier
+            .height(TopButtonSize)
+            .widthIn(min = TopButtonSize)
+            .semantics { contentDescription = if (expanded) "$checkLabel: $answerText" else checkLabel },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_stopwatch_24dp),
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.size(6.dp))
-            Text(text = label, style = MaterialTheme.typography.labelLarge, color = tint)
+            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                if (testing) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = neutral, strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_stopwatch_24dp),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandHorizontally() + fadeIn(),
+                exit = shrinkHorizontally() + fadeOut(),
+            ) {
+                Text(
+                    text = answerText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = answerTint,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 6.dp, end = 2.dp),
+                )
+            }
         }
     }
 }

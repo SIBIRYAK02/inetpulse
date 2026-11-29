@@ -629,7 +629,6 @@
     <string name="inetpulse_moved_title">VPN moved to a new server</string>
     <string name="inetpulse_moved_text">The old server was closed — InetPulse has already reconnected, nothing to do.</string>
     <string name="inetpulse_announce_title">InetPulse message</string>
-    <string name="inetpulse_ping">Ping</string>
     <string name="inetpulse_ping_check">Check ping</string>
     <string name="inetpulse_ping_ms">%1$d ms</string>
     <string name="inetpulse_ping_fail">no reply</string>
