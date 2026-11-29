@@ -162,6 +162,7 @@ internal data class SimpleHomeInfo(
     val expireMillis: Long = 0L,
     val supportUrl: String? = null,
     val subUrl: String? = null,
+    val announce: String? = null,
 )
 
 private suspend fun loadSimpleHomeInfo(groups: List<GroupMapItem>, selectedGuid: String?): SimpleHomeInfo =
@@ -186,6 +187,7 @@ private suspend fun loadSimpleHomeInfo(groups: List<GroupMapItem>, selectedGuid:
             expireMillis = (usage?.expire ?: 0L) * 1000L,
             supportUrl = usage?.supportUrl,
             subUrl = subscription?.url,
+            announce = usage?.announce?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -195,6 +197,8 @@ fun SimpleHome(
     selectedGuid: String?,
     isRunning: Boolean,
     status: MainStatus,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
     onAction: (MainAction) -> Unit,
     onShowAdvanced: () -> Unit,
     modifier: Modifier = Modifier,
@@ -261,7 +265,8 @@ fun SimpleHome(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (hasServers) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                RefreshChip(refreshing = refreshing, onClick = onRefresh)
                 PingChip(
                     isRunning = isRunning,
                     status = status,
@@ -274,6 +279,10 @@ fun SimpleHome(
         }
         update?.let { found ->
             UpdateBanner(version = found.latestVersion.orEmpty(), githubUrl = found.downloadUrl)
+            Spacer(Modifier.height(12.dp))
+        }
+        info.announce?.let { text ->
+            AnnounceBanner(text)
             Spacer(Modifier.height(12.dp))
         }
         Spacer(Modifier.height(8.dp))
@@ -330,6 +339,62 @@ fun SimpleHome(
         TextButton(onClick = onShowAdvanced) {
             Text(stringResource(R.string.inetpulse_advanced))
         }
+    }
+}
+
+/**
+ * «Обновить» chip next to «Пинг»: downloads the subscription now (new server after a move, new expiry
+ * after a payment). A changed server restarts a running tunnel by itself (InetPulseNotices).
+ */
+@Composable
+private fun RefreshChip(refreshing: Boolean, onClick: () -> Unit) {
+    val label = stringResource(R.string.inetpulse_refresh)
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        onClick = onClick,
+        enabled = !refreshing,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.5f)),
+        modifier = Modifier.semantics { contentDescription = label },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_refresh_24dp),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.size(6.dp))
+            Text(
+                text = if (refreshing) "…" else label,
+                style = MaterialTheme.typography.labelLarge,
+                color = tint,
+            )
+        }
+    }
+}
+
+/** The admin's message from the subscription (Announce header): server move, planned works. */
+@Composable
+private fun AnnounceBanner(text: String) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = WarnColor.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, WarnColor.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .widthIn(max = CardMaxWidth)
+            .fillMaxWidth(),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        )
     }
 }
 

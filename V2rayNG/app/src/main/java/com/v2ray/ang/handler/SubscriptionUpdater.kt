@@ -35,9 +35,9 @@ object SubscriptionUpdater {
         context: Context = AngApplication.application,
         forceReschedule: Boolean = false
     ) {
-        enableHourlyUpdateOnce()
+        val migrated = enableFrequentUpdateOnce()
         val existingWorkPolicy =
-            if (forceReschedule) {
+            if (forceReschedule || migrated) {     // a changed interval needs the periodic work replaced
                 ExistingPeriodicWorkPolicy.REPLACE
             } else {
                 ExistingPeriodicWorkPolicy.KEEP
@@ -59,20 +59,24 @@ object SubscriptionUpdater {
     }
 
     /**
-     * InetPulse: subscriptions added before hourly updates became the default (or added by hand with
-     * auto-update off) switch to hourly auto-update once, so a server move by the bot reaches the app.
+     * InetPulse: subscriptions added before 15-minute updates became the default (or added by hand with
+     * auto-update off) switch once, so a server move by the bot reaches the app within minutes.
+     * @return true when at least one subscription changed and its periodic work must be replaced.
      */
-    private fun enableHourlyUpdateOnce() {
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_INETPULSE_SUB_HOURLY, false)) return
+    private fun enableFrequentUpdateOnce(): Boolean {
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_INETPULSE_SUB_FREQUENT, false)) return false
+        var changed = false
         MmkvManager.decodeSubscriptions().forEach { sub ->
             val item = sub.subscription
             if (item.url.isNotEmpty() && (!item.autoUpdate || item.updateInterval > AppConfig.INETPULSE_SUB_INTERVAL_MINUTES)) {
                 item.autoUpdate = true
                 item.updateInterval = AppConfig.INETPULSE_SUB_INTERVAL_MINUTES
                 MmkvManager.encodeSubscription(sub.guid, item)
+                changed = true
             }
         }
-        MmkvManager.encodeSettings(AppConfig.PREF_INETPULSE_SUB_HOURLY, true)
+        MmkvManager.encodeSettings(AppConfig.PREF_INETPULSE_SUB_FREQUENT, true)
+        return changed
     }
 
     /**

@@ -620,6 +620,11 @@
     <string name="inetpulse_update_failed">Update was not downloaded</string>
     <string name="inetpulse_update_retry">Retry</string>
     <string name="inetpulse_update_browser">Download in browser</string>
+    <string name="inetpulse_refresh">Refresh</string>
+    <string name="inetpulse_notice_channel">InetPulse news</string>
+    <string name="inetpulse_moved_title">VPN moved to a new server</string>
+    <string name="inetpulse_moved_text">The old server was closed — InetPulse has already reconnected, nothing to do.</string>
+    <string name="inetpulse_announce_title">InetPulse message</string>
     <string name="inetpulse_ping">Ping</string>
     <string name="inetpulse_ping_check">Check ping</string>
     <string name="inetpulse_ping_ms">%1$d ms</string>

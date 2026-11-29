@@ -15,12 +15,14 @@ import java.util.Locale
  * - `Profile-Title: <text>` or `base64:<base64 text>`
  * - `Support-Url: <link>` (usually a Telegram link)
  * - `Profile-Web-Page-Url: <link>` (the panel's subscription information page)
+ * - `Announce: <text>` or `base64:<base64 text>` (a short message from the panel admin)
  *
  * Pure functions only, so the logic is covered by plain JVM tests.
  */
 object SubscriptionInfoParser {
     private const val BASE64_PREFIX = "base64:"
     private const val MAX_TITLE_LENGTH = 100
+    private const val MAX_ANNOUNCE_LENGTH = 200
     private const val MAX_URL_LENGTH = 2048
 
     /** Values at or above this are epoch milliseconds, not seconds (year 5138 in seconds). */
@@ -40,13 +42,15 @@ object SubscriptionInfoParser {
         supportUrl: String?,
         webPageUrl: String?,
         decodeBase64: (String) -> String = Utils::decode,
+        announce: String? = null,
     ): SubscriptionUsageInfo? {
         val fields = parseUserInfoFields(userInfo)
         val title = decodeTitle(profileTitle, decodeBase64)
         val support = sanitizeLink(supportUrl)
         val webPage = sanitizeLink(webPageUrl)
+        val message = decodeTitle(announce, decodeBase64, MAX_ANNOUNCE_LENGTH)
 
-        if (fields == null && title == null && support == null && webPage == null) return null
+        if (fields == null && title == null && support == null && webPage == null && message == null) return null
 
         return SubscriptionUsageInfo(
             upload = fields?.get("upload") ?: 0,
@@ -56,6 +60,7 @@ object SubscriptionInfoParser {
             title = title,
             supportUrl = support,
             webPageUrl = webPage,
+            announce = message,
         )
     }
 
@@ -104,7 +109,7 @@ object SubscriptionInfoParser {
     private fun normalizeExpire(value: Long): Long =
         if (value >= MILLIS_THRESHOLD) value / 1000 else value
 
-    private fun decodeTitle(raw: String?, decodeBase64: (String) -> String): String? {
+    private fun decodeTitle(raw: String?, decodeBase64: (String) -> String, maxLength: Int = MAX_TITLE_LENGTH): String? {
         val value = raw?.trim().orEmpty()
         if (value.isEmpty()) return null
         val decoded = when {
@@ -116,6 +121,6 @@ object SubscriptionInfoParser {
 
             else -> value
         }
-        return decoded.trim().take(MAX_TITLE_LENGTH).ifEmpty { null }
+        return decoded.trim().take(maxLength).ifEmpty { null }
     }
 }

@@ -61,6 +61,14 @@ object LauncherManager {
         MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_RESTART, "")
     }
 
+    /**
+     * InetPulse: restarts the daemon only if one is running (a server move changed the selected endpoint).
+     * [onResult] gets the daemon's acknowledgement: true — it was running and restarts, false — VPN is off.
+     */
+    fun restartServiceIfRunning(context: Context, onResult: (running: Boolean) -> Unit = {}) {
+        MessageHelper.sendMsg2ServiceForResult(context, AppConfig.MSG_STATE_RESTART, "") { handled -> onResult(handled) }
+    }
+
     /** Restarts the active daemon, or delegates to the caller's permission-aware start flow. */
     fun restartServiceOrStart(context: Context, startIfStopped: () -> Unit) {
         MessageHelper.sendMsg2ServiceForResult(context, AppConfig.MSG_STATE_RESTART, "") { handled ->

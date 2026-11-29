@@ -628,6 +628,11 @@
     <string name="inetpulse_update_failed">Обновление не скачалось</string>
     <string name="inetpulse_update_retry">Ещё раз</string>
     <string name="inetpulse_update_browser">Скачать через браузер</string>
+    <string name="inetpulse_refresh">Обновить</string>
+    <string name="inetpulse_notice_channel">Новости InetPulse</string>
+    <string name="inetpulse_moved_title">VPN переехал на новый сервер</string>
+    <string name="inetpulse_moved_text">Старый сервер закрыли — InetPulse уже переподключился, ничего делать не нужно.</string>
+    <string name="inetpulse_announce_title">Сообщение InetPulse</string>
     <string name="inetpulse_ping">Пинг</string>
     <string name="inetpulse_ping_check">Проверить пинг</string>
     <string name="inetpulse_ping_ms">%1$d мс</string>

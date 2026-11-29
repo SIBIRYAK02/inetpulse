@@ -3,10 +3,10 @@ package com.v2ray.ang.vm
 import android.app.Application
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
-import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.dto.SubscriptionUpdateMessage
 import com.v2ray.ang.dto.SubscriptionUpdateResult
 import com.v2ray.ang.handler.AngConfigManager
+import com.v2ray.ang.handler.InetPulseNotices
 import com.v2ray.ang.handler.InetPulseReconnect
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsChangeManager
@@ -43,7 +43,6 @@ class SubscriptionUpdateViewModel(application: Application) : BaseViewModel(appl
         launchLoading {
             onLoadingStateChanged?.invoke(true)
             try {
-                var moved = false
                 val result = withContext(Dispatchers.IO) {
                     val before = InetPulseReconnect.selectedEndpoint()
                     val updated = if (subId != null) {
@@ -56,12 +55,11 @@ class SubscriptionUpdateViewModel(application: Application) : BaseViewModel(appl
                     } else {
                         AngConfigManager.updateConfigViaSubAll()
                     }
-                    moved = InetPulseReconnect.needsRestart(before, InetPulseReconnect.selectedEndpoint())
+                    // InetPulse: the server moved — restart a running tunnel on the new address (the same as
+                    // the background update in SubscriptionUpdateService); with VPN off nothing happens
+                    InetPulseNotices.afterSubscriptionUpdate(getApplication(), before)
                     updated
                 }
-                // InetPulse: the server moved — restart a running tunnel on the new address (the same as the
-                // background update in SubscriptionUpdateService; with no running daemon nothing happens)
-                if (moved) LauncherManager.restartService(getApplication())
 
                 when {
                     result.successCount + result.failureCount + result.skipCount == 0 ->

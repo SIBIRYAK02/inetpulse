@@ -8,7 +8,7 @@ data class SubscriptionItem(
     var lastUpdated: Long = -1,
     // InetPulse: on by default, hourly — the bot moves people to a new server when one is blocked
     var autoUpdate: Boolean = true,
-    var updateInterval: Long = 60, // in minutes
+    var updateInterval: Long = 15, // in minutes; InetPulse: a server move must reach friends fast
     var prevProfile: String? = null,
     var nextProfile: String? = null,
     var filter: String? = null,

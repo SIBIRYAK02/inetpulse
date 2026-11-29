@@ -7,7 +7,6 @@ import android.os.IBinder
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreNativeManager
-import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.dto.RealPingEvent
 import com.v2ray.ang.dto.SubscriptionUpdateMessage
 import com.v2ray.ang.dto.entities.SubscriptionCache
@@ -15,6 +14,7 @@ import com.v2ray.ang.enums.NotificationChannelType
 import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.AppLocaleManager
+import com.v2ray.ang.handler.InetPulseNotices
 import com.v2ray.ang.handler.InetPulseReconnect
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.helper.NotificationHelper
@@ -131,12 +131,9 @@ class SubscriptionUpdateService : Service() {
         if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)) {
             val before = InetPulseReconnect.selectedEndpoint()
             AngConfigManager.updateConfigViaSub(sub)
-            // InetPulse: the bot moved friends to a new server — a running tunnel still points at the old
-            // address, so ask the daemon to restart on the new one (no daemon running — nothing happens).
-            if (InetPulseReconnect.needsRestart(before, InetPulseReconnect.selectedEndpoint())) {
-                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: selected server moved in sub $subId, restarting core")
-                LauncherManager.restartService(this)
-            }
+            // InetPulse: the bot moved friends to a new server — restart a running tunnel on the new address
+            // and tell the friend; show the admin's message (Announce) once.
+            InetPulseNotices.afterSubscriptionUpdate(this, before)
         }
 
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)) {

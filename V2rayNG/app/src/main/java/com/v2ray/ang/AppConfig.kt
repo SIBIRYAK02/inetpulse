@@ -59,10 +59,12 @@ object AppConfig {
     const val PREF_LANGUAGE = "pref_language"
     /** InetPulse: show the simple home screen (big connect button) instead of the server list. */
     const val PREF_INETPULSE_SIMPLE_HOME = "pref_inetpulse_simple_home"
-    /** InetPulse: one-time switch of existing subscriptions to hourly auto-update. */
-    const val PREF_INETPULSE_SUB_HOURLY = "pref_inetpulse_sub_hourly"
-    /** InetPulse: subscription auto-update interval, minutes. */
-    const val INETPULSE_SUB_INTERVAL_MINUTES = 60L
+    /** InetPulse: one-time switch of existing subscriptions to auto-update every 15 minutes (was hourly). */
+    const val PREF_INETPULSE_SUB_FREQUENT = "pref_inetpulse_sub_15min"
+    /** InetPulse: subscription auto-update interval, minutes (WorkManager minimum): a server move reaches friends fast. */
+    const val INETPULSE_SUB_INTERVAL_MINUTES = 15L
+    /** InetPulse: the admin's message (Announce header) already shown as a notification. */
+    const val PREF_INETPULSE_LAST_ANNOUNCE = "pref_inetpulse_last_announce"
     /** InetPulse: the first subscription was just added — connect once the servers arrive. */
     const val PREF_INETPULSE_AUTOCONNECT = "pref_inetpulse_autoconnect"
     /** InetPulse: one-time switch to Russian routing (banks and Gosuslugi go direct). */

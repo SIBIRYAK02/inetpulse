@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.res.painterResource
@@ -42,6 +43,7 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.vm.MainViewModel
+import com.v2ray.ang.vm.SubscriptionUpdateViewModel
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
@@ -77,6 +79,9 @@ fun MainScreen(
         mutableStateOf<ServerDeleteTarget?>(null)
     }
     var showUpdateSubDialog by remember { mutableStateOf(false) }
+    // InetPulse: «Обновить» on the simple home downloads all subscriptions at once (no options dialog)
+    val subscriptionUpdateViewModel: SubscriptionUpdateViewModel = viewModel()
+    var refreshing by remember { mutableStateOf(false) }
     // InetPulse: simple home (big connect button) by default; the full server list stays one tap away.
     var simpleHome by rememberSaveable {
         mutableStateOf(MmkvManager.decodeSettingsBool(AppConfig.PREF_INETPULSE_SIMPLE_HOME, true))
@@ -237,6 +242,13 @@ fun MainScreen(
                     selectedGuid = selectedGuid,
                     isRunning = isRunning,
                     status = uiState.status,
+                    refreshing = refreshing,
+                    onRefresh = {
+                        subscriptionUpdateViewModel.updateSubscriptionsOnly(
+                            onLoadingStateChanged = { refreshing = it },
+                            onUpdated = { onAction(MainAction.RefreshGroups) },
+                        )
+                    },
                     onAction = onAction,
                     onShowAdvanced = { setSimpleHome(false) },
                     modifier = Modifier.padding(innerPadding)
