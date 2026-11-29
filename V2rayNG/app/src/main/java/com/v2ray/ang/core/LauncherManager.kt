@@ -100,10 +100,9 @@ object LauncherManager {
             Utils.setClipboard(context, context.getString(R.string.toast_allow_insecure_deprecated))
         }
 
+        // InetPulse: no «Запуск служб» toast — the neon button already shows the start.
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_PROXY_SHARING)) {
             context.toast(R.string.toast_warning_pref_proxysharing_short)
-        } else {
-            context.toast(R.string.toast_services_start)
         }
 
         val isRootMode = SettingsManager.isRootMode()

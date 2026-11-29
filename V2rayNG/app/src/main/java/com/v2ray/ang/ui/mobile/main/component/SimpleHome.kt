@@ -106,8 +106,21 @@ private const val DAY_MS = 86_400_000.0
 private val CardMaxWidth = 420.dp
 private const val UPDATE_RECHECK_MS = 6 * 60 * 60 * 1000L
 
+/**
+ * Bot link that tells the bot which pass this is: `?start=r_<subId>` (renew) or `h_<subId>` (support).
+ * A friend who joined by an invite in the browser has no Telegram bound yet — the bot binds it by the
+ * pass instead of greeting them as a newcomer. Falls back to the plain bot link.
+ */
+internal fun inetPulseBotLink(botUrl: String, subUrl: String?, hosts: String, action: Char): String {
+    val sub = subUrl?.trim().orEmpty()
+    if (!isOurSubscriptionLink(sub, hosts)) return botUrl
+    val subId = sub.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/')
+    if (!Regex("[A-Za-z0-9_-]{4,60}").matches(subId)) return botUrl
+    return "$botUrl?start=${action}_$subId"
+}
+
 /** A subscription link of our service (hosts from R.string.inetpulse_sub_hosts) — safe to import silently. */
-private fun isOurSubscriptionLink(text: String, hosts: String): Boolean {
+internal fun isOurSubscriptionLink(text: String, hosts: String): Boolean {
     val uri = runCatching { java.net.URI(text) }.getOrNull() ?: return false
     val host = uri.host?.lowercase() ?: return false
     if (uri.scheme != "https" || uri.path.isNullOrBlank() || uri.path == "/") return false
@@ -143,6 +156,7 @@ internal data class SimpleHomeInfo(
     val selectedValid: Boolean = false,
     val expireMillis: Long = 0L,
     val supportUrl: String? = null,
+    val subUrl: String? = null,
 )
 
 private suspend fun loadSimpleHomeInfo(groups: List<GroupMapItem>, selectedGuid: String?): SimpleHomeInfo =
@@ -156,7 +170,9 @@ private suspend fun loadSimpleHomeInfo(groups: List<GroupMapItem>, selectedGuid:
                 selectedGroupId = group.id
             }
         }
-        val usage = selectedGroupId?.let { MmkvManager.decodeSubscription(it)?.usageInfo }
+        val subscription = selectedGroupId?.let { MmkvManager.decodeSubscription(it) }
+            ?: groups.firstNotNullOfOrNull { MmkvManager.decodeSubscription(it.id)?.takeIf { s -> s.url.isNotBlank() } }
+        val usage = subscription?.usageInfo
             ?: groups.firstNotNullOfOrNull { MmkvManager.decodeSubscription(it.id)?.usageInfo }
         SimpleHomeInfo(
             loaded = true,
@@ -164,6 +180,7 @@ private suspend fun loadSimpleHomeInfo(groups: List<GroupMapItem>, selectedGuid:
             selectedValid = selectedGroupId != null,
             expireMillis = (usage?.expire ?: 0L) * 1000L,
             supportUrl = usage?.supportUrl,
+            subUrl = subscription?.url,
         )
     }
 
@@ -225,7 +242,10 @@ fun SimpleHome(
     }
     val update by produceState<CheckUpdateResult?>(InetPulseUpdateCache.result) { value = findAppUpdate() }
     val botUrl = stringResource(R.string.inetpulse_bot_url)
-    val supportUrl = info.supportUrl ?: botUrl
+    val renewUrl = inetPulseBotLink(botUrl, info.subUrl, subHosts, 'r')
+    // Support-Url from the subscription is our bot too — send the pass along so the bot knows who writes.
+    val supportUrl = info.supportUrl?.takeUnless { it.trimEnd('/').equals(botUrl, ignoreCase = true) }
+        ?: inetPulseBotLink(botUrl, info.subUrl, subHosts, 'h')
     val hasServers = info.firstGuid != null
 
     Column(
@@ -291,7 +311,7 @@ fun SimpleHome(
                     .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(onClick = { Utils.openUri(context, botUrl) }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { Utils.openUri(context, renewUrl) }, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.inetpulse_renew))
                 }
                 OutlinedButton(onClick = { Utils.openUri(context, supportUrl) }, modifier = Modifier.weight(1f)) {

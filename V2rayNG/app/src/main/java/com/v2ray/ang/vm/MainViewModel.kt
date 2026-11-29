@@ -234,7 +234,7 @@ class MainViewModel(
             MainServiceEvent.StateRunning -> updateRunningState(true, clearTestingText = false)
             MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
             MainServiceEvent.StateStartSuccess -> {
-                toastSuccess(R.string.toast_services_success)
+                // InetPulse: no «Службы успешно запущены» toast — the lit button and «Подключено» say it.
                 updateRunningState(true)
             }
 
