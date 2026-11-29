@@ -236,6 +236,7 @@ fun MainScreen(
                     groups = groups,
                     selectedGuid = selectedGuid,
                     isRunning = isRunning,
+                    status = uiState.status,
                     onAction = onAction,
                     onShowAdvanced = { setSimpleHome(false) },
                     modifier = Modifier.padding(innerPadding)

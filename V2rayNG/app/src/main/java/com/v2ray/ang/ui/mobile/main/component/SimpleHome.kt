@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -60,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -70,9 +73,12 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.dto.GroupMapItem
+import com.v2ray.ang.extension.toast
+import com.v2ray.ang.handler.InetPulseEmbeddedPass
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.UpdateCheckerManager
 import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.ui.mobile.main.MainStatus
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -166,6 +172,7 @@ fun SimpleHome(
     groups: List<GroupMapItem>,
     selectedGuid: String?,
     isRunning: Boolean,
+    status: MainStatus,
     onAction: (MainAction) -> Unit,
     onShowAdvanced: () -> Unit,
     modifier: Modifier = Modifier,
@@ -188,13 +195,28 @@ fun SimpleHome(
             if (!isRunning) onAction(MainAction.ToggleService)
         }
     }
-    // Invite page copies the pass link when «Скачать InetPulse» is tapped: on the first start pick it
-    // up from the clipboard (Android lets an app read it only while its window has focus).
+    // No pass yet: first take the one the bot wrote into this APK (personal download), otherwise the link
+    // the invite page copied to the clipboard (Android lets an app read it only while its window has focus).
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     val subHosts = stringResource(R.string.inetpulse_sub_hosts)
+    var embeddedChecked by rememberSaveable { mutableStateOf(false) }
     var clipboardChecked by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(info.loaded, info.firstGuid, windowFocused) {
-        if (!info.loaded || info.firstGuid != null || clipboardChecked || !windowFocused) return@LaunchedEffect
+    LaunchedEffect(info.loaded, info.firstGuid) {
+        if (!info.loaded || info.firstGuid != null || embeddedChecked) return@LaunchedEffect
+        val pass = withContext(Dispatchers.IO) { InetPulseEmbeddedPass.read(context) }
+        embeddedChecked = true
+        if (pass != null && isOurSubscriptionLink(pass, subHosts) &&
+            MmkvManager.decodeSettingsString(AppConfig.PREF_INETPULSE_EMBEDDED_PASS) != pass
+        ) {
+            MmkvManager.encodeSettings(AppConfig.PREF_INETPULSE_EMBEDDED_PASS, pass)
+            clipboardChecked = true
+            onAction(MainAction.ImportBatchConfig(pass))
+        }
+    }
+    LaunchedEffect(info.loaded, info.firstGuid, windowFocused, embeddedChecked) {
+        if (!info.loaded || info.firstGuid != null || !embeddedChecked || clipboardChecked || !windowFocused) {
+            return@LaunchedEffect
+        }
         clipboardChecked = true
         val text = Utils.getClipboard(context).trim()
         if (isOurSubscriptionLink(text, subHosts)) {
@@ -213,6 +235,18 @@ fun SimpleHome(
             .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (hasServers) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                PingChip(
+                    isRunning = isRunning,
+                    status = status,
+                    onClick = {
+                        if (isRunning) onAction(MainAction.TestCurrentServer)
+                        else context.toast(R.string.inetpulse_ping_connect_first)
+                    },
+                )
+            }
+        }
         update?.let { found ->
             UpdateBanner(
                 version = found.latestVersion.orEmpty(),
@@ -273,6 +307,51 @@ fun SimpleHome(
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onShowAdvanced) {
             Text(stringResource(R.string.inetpulse_advanced))
+        }
+    }
+}
+
+/**
+ * Small «Пинг» chip in the top corner: while connected it measures the delay through the tunnel
+ * (same check as the status bar of the full screen) and shows «120 мс» or «нет ответа».
+ */
+@Composable
+private fun PingChip(isRunning: Boolean, status: MainStatus, onClick: () -> Unit) {
+    val result = (status as? MainStatus.ConnectionTest)?.result?.takeIf { isRunning }
+    val testing = isRunning && status is MainStatus.Testing
+    val label = when {
+        testing -> "…"
+        result == null -> stringResource(R.string.inetpulse_ping)
+        result.delayMillis >= 0 -> stringResource(R.string.inetpulse_ping_ms, result.delayMillis)
+        else -> stringResource(R.string.inetpulse_ping_fail)
+    }
+    val tint = when {
+        result == null || testing -> MaterialTheme.colorScheme.onSurfaceVariant
+        result.delayMillis < 0 -> MaterialTheme.colorScheme.error
+        result.delayMillis < 400 -> NeonCyan
+        else -> WarnColor
+    }
+    val checkLabel = stringResource(R.string.inetpulse_ping_check)
+    Surface(
+        onClick = onClick,
+        enabled = !testing,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.5f)),
+        modifier = Modifier.semantics { contentDescription = "$checkLabel: $label" },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_stopwatch_24dp),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.size(6.dp))
+            Text(text = label, style = MaterialTheme.typography.labelLarge, color = tint)
         }
     }
 }

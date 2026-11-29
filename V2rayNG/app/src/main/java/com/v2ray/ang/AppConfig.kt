@@ -67,6 +67,8 @@ object AppConfig {
     const val PREF_INETPULSE_AUTOCONNECT = "pref_inetpulse_autoconnect"
     /** InetPulse: one-time switch to Russian routing (banks and Gosuslugi go direct). */
     const val PREF_INETPULSE_RU_ROUTING = "pref_inetpulse_ru_routing"
+    /** InetPulse: the pass already imported from this APK (so a deleted subscription is not re-added). */
+    const val PREF_INETPULSE_EMBEDDED_PASS = "pref_inetpulse_embedded_pass"
     /** InetPulse: domestic DNS for direct (Russian) domains — Yandex DNS instead of the Chinese default. */
     const val INETPULSE_DOMESTIC_DNS = "77.88.8.8"
     /** InetPulse: resolve unmatched domains so geoip:ru rules can send Russian IPs direct. */

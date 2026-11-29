@@ -616,4 +616,9 @@
     </plurals>
     <string name="inetpulse_update_title">New version %1$s is out</string>
     <string name="inetpulse_update_button">Update</string>
+    <string name="inetpulse_ping">Ping</string>
+    <string name="inetpulse_ping_check">Check ping</string>
+    <string name="inetpulse_ping_ms">%1$d ms</string>
+    <string name="inetpulse_ping_fail">no reply</string>
+    <string name="inetpulse_ping_connect_first">Connect first — ping is measured through the VPN</string>
 </resources>

@@ -622,4 +622,9 @@
     </plurals>
     <string name="inetpulse_update_title">Вышла новая версия %1$s</string>
     <string name="inetpulse_update_button">Обновить</string>
+    <string name="inetpulse_ping">Пинг</string>
+    <string name="inetpulse_ping_check">Проверить пинг</string>
+    <string name="inetpulse_ping_ms">%1$d мс</string>
+    <string name="inetpulse_ping_fail">нет ответа</string>
+    <string name="inetpulse_ping_connect_first">Сначала подключись — пинг меряется через VPN</string>
 </resources>
