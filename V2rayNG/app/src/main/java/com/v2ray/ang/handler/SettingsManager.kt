@@ -54,9 +54,31 @@ object SettingsManager {
     private fun initRoutingRulesets(context: Context) {
         val exist = MmkvManager.decodeRoutingRulesets()
         if (exist.isNullOrEmpty()) {
-            val rulesetList = getPresetRoutingRulesets(context)
+            val rulesetList = getPresetRoutingRulesets(context, RoutingType.WHITE_RUSSIA)
             MmkvManager.encodeRoutingRulesets(rulesetList)
         }
+        applyInetPulseRoutingOnce(context, exist.isNullOrEmpty())
+    }
+
+    /**
+     * InetPulse is for friends in Russia: Russian sites, banks and Gosuslugi must go direct.
+     * Earlier builds started with the Chinese preset, so switch them once; the user can change
+     * routing later in the full settings and it is not touched again.
+     */
+    private fun applyInetPulseRoutingOnce(context: Context, freshRules: Boolean) {
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_INETPULSE_RU_ROUTING, false)) return
+        if (!freshRules) {
+            resetRoutingRulesetsFromPresets(context, RoutingType.WHITE_RUSSIA)
+        }
+        if (MmkvManager.decodeSettingsString(AppConfig.PREF_ROUTING_DOMAIN_STRATEGY).isNullOrEmpty()) {
+            MmkvManager.encodeSettings(AppConfig.PREF_ROUTING_DOMAIN_STRATEGY, AppConfig.INETPULSE_DOMAIN_STRATEGY)
+        }
+        // ensureDefaultSettings() has already written the upstream Chinese DNS; replace only that default
+        val domesticDns = MmkvManager.decodeSettingsString(AppConfig.PREF_DOMESTIC_DNS)
+        if (domesticDns.isNullOrEmpty() || domesticDns == AppConfig.DNS_DIRECT) {
+            MmkvManager.encodeSettings(AppConfig.PREF_DOMESTIC_DNS, AppConfig.INETPULSE_DOMESTIC_DNS)
+        }
+        MmkvManager.encodeSettings(AppConfig.PREF_INETPULSE_RU_ROUTING, true)
     }
 
     /**

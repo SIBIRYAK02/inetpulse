@@ -65,6 +65,12 @@ object AppConfig {
     const val INETPULSE_SUB_INTERVAL_MINUTES = 60L
     /** InetPulse: the first subscription was just added — connect once the servers arrive. */
     const val PREF_INETPULSE_AUTOCONNECT = "pref_inetpulse_autoconnect"
+    /** InetPulse: one-time switch to Russian routing (banks and Gosuslugi go direct). */
+    const val PREF_INETPULSE_RU_ROUTING = "pref_inetpulse_ru_routing"
+    /** InetPulse: domestic DNS for direct (Russian) domains — Yandex DNS instead of the Chinese default. */
+    const val INETPULSE_DOMESTIC_DNS = "77.88.8.8"
+    /** InetPulse: resolve unmatched domains so geoip:ru rules can send Russian IPs direct. */
+    const val INETPULSE_DOMAIN_STRATEGY = "IPIfNonMatch"
     const val PREF_APP_LOCALE_MIGRATED = "pref_app_locale_migrated"
     const val PREF_UI_MODE_NIGHT = "pref_ui_mode_night"
     const val PREF_DYNAMIC_COLOR = "pref_dynamic_color"
