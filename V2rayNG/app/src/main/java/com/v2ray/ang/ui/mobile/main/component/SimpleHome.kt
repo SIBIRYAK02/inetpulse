@@ -10,8 +10,11 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
@@ -55,15 +59,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SweepGradientShader
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.toArgb
@@ -76,8 +86,12 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
 import com.v2ray.ang.AppConfig
@@ -99,13 +113,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlin.math.PI
 import kotlin.math.ceil
-import kotlin.math.cos
-import kotlin.math.sin
 
 /*
  * InetPulse: простой главный экран для друзей — большая кнопка «Подключить», срок подписки,
@@ -121,7 +133,13 @@ private val WarnColor = Color(0xFFFFB547)
 private const val DAY_MS = 86_400_000.0
 private val CardMaxWidth = 420.dp
 private const val UPDATE_RECHECK_MS = 6 * 60 * 60 * 1000L
-private val TopButtonSize = 40.dp
+private val TopButtonSize = 36.dp
+private val ConnectButtonSize = 290.dp
+
+/** Streak of light that runs around the small buttons while the VPN is on: long fading tail, bright head. */
+private val LightColors = listOf(Color.Transparent, Color.Transparent, NeonCyan.copy(alpha = 0.75f), NeonCore, Color.Transparent)
+private val LightStops = listOf(0f, 0.68f, 0.9f, 0.97f, 1f)
+private const val LIGHT_LAP_MS = 2_800
 
 /**
  * Bot link that tells the bot which pass this is: `?start=r_<subId>` (renew) or `h_<subId>` (support).
@@ -268,6 +286,17 @@ fun SimpleHome(
     val supportUrl = info.supportUrl?.takeUnless { it.trimEnd('/').equals(botUrl, ignoreCase = true) }
         ?: inetPulseBotLink(botUrl, info.subUrl, subHosts, 'h')
     val hasServers = info.firstGuid != null
+    // One shared lap for all small buttons; read only while drawing, so the screen does not recompose per frame.
+    val light: State<Float>? = if (isRunning) {
+        rememberInfiniteTransition(label = "buttonLight").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(LIGHT_LAP_MS, easing = LinearEasing)),
+            label = "buttonLightLap",
+        )
+    } else {
+        null
+    }
 
     Column(
         modifier = modifier
@@ -278,10 +307,11 @@ fun SimpleHome(
     ) {
         if (hasServers) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                RefreshChip(refreshing = refreshing, onClick = onRefresh)
+                RefreshChip(refreshing = refreshing, light = light, onClick = onRefresh)
                 PingChip(
                     isRunning = isRunning,
                     status = status,
+                    light = light,
                     onClick = {
                         if (isRunning) onAction(MainAction.TestCurrentServer)
                         else context.toast(R.string.inetpulse_ping_connect_first)
@@ -295,7 +325,7 @@ fun SimpleHome(
         }
         info.announce?.let { text ->
             AnnounceBanner(text)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -326,20 +356,11 @@ fun SimpleHome(
         if (!info.loaded) {
             // Wait for the first read so the «add subscription» card does not flash on start.
         } else if (hasServers) {
-            SubscriptionCard(expireMillis = info.expireMillis)
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier
-                    .widthIn(max = CardMaxWidth)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedButton(onClick = { Utils.openUri(context, renewUrl) }, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.inetpulse_renew))
-                }
-                OutlinedButton(onClick = { Utils.openUri(context, supportUrl) }, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.inetpulse_support))
-                }
+            SubscriptionLine(expireMillis = info.expireMillis)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SmallPillButton(stringResource(R.string.inetpulse_renew), light) { Utils.openUri(context, renewUrl) }
+                SmallPillButton(stringResource(R.string.inetpulse_support), light) { Utils.openUri(context, supportUrl) }
             }
         } else {
             NoSubscriptionCard(
@@ -360,7 +381,7 @@ fun SimpleHome(
  * tunnel by itself (InetPulseNotices).
  */
 @Composable
-private fun RefreshChip(refreshing: Boolean, onClick: () -> Unit) {
+private fun RefreshChip(refreshing: Boolean, light: State<Float>?, onClick: () -> Unit) {
     val label = stringResource(R.string.inetpulse_refresh)
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     val turn = remember { Animatable(0f) }
@@ -380,6 +401,7 @@ private fun RefreshChip(refreshing: Boolean, onClick: () -> Unit) {
         border = BorderStroke(1.dp, tint.copy(alpha = 0.5f)),
         modifier = Modifier
             .size(TopButtonSize)
+            .runningLight(light, CircleShape)
             .semantics { contentDescription = label },
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -388,7 +410,7 @@ private fun RefreshChip(refreshing: Boolean, onClick: () -> Unit) {
                 contentDescription = null,
                 tint = tint,
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(18.dp)
                     .graphicsLayer { rotationZ = turn.value },
             )
         }
@@ -399,18 +421,18 @@ private fun RefreshChip(refreshing: Boolean, onClick: () -> Unit) {
 @Composable
 private fun AnnounceBanner(text: String) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = WarnColor.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, WarnColor.copy(alpha = 0.45f)),
-        modifier = Modifier
-            .widthIn(max = CardMaxWidth)
-            .fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = WarnColor.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, WarnColor.copy(alpha = 0.35f)),
+        modifier = Modifier.widthIn(max = CardMaxWidth),
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
         )
     }
 }
@@ -435,7 +457,7 @@ internal fun pingResultToShow(tapStatus: MainStatus?, isRunning: Boolean, status
  * and folds back into the round stopwatch button.
  */
 @Composable
-private fun PingChip(isRunning: Boolean, status: MainStatus, onClick: () -> Unit) {
+private fun PingChip(isRunning: Boolean, status: MainStatus, light: State<Float>?, onClick: () -> Unit) {
     var tapStatus by remember { mutableStateOf<MainStatus?>(null) }
     var shown by remember { mutableStateOf<ConnectionTestResult?>(null) }
     var expanded by remember { mutableStateOf(false) }
@@ -494,13 +516,14 @@ private fun PingChip(isRunning: Boolean, status: MainStatus, onClick: () -> Unit
         modifier = Modifier
             .height(TopButtonSize)
             .widthIn(min = TopButtonSize)
+            .runningLight(light, RoundedCornerShape(50))
             .semantics { contentDescription = if (expanded) "$checkLabel: $answerText" else checkLabel },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
+            modifier = Modifier.padding(horizontal = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
                 if (testing) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), color = neutral, strokeWidth = 2.dp)
                 } else {
@@ -508,7 +531,7 @@ private fun PingChip(isRunning: Boolean, status: MainStatus, onClick: () -> Unit
                         painter = painterResource(R.drawable.ic_stopwatch_24dp),
                         contentDescription = null,
                         tint = tint,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -530,8 +553,9 @@ private fun PingChip(isRunning: Boolean, status: MainStatus, onClick: () -> Unit
 }
 
 /**
- * Round connect button drawn like the app icon: a double ring with a star. Off — dark unlit tubes;
- * on — they light up like an LED strip (short flicker, then a soft steady glow).
+ * Round connect button under a glass dome: a double neon ring with the power sign. Off — dark unlit tubes
+ * behind the glass; on — they light up like an LED strip (short flicker, then a soft steady glow) and a
+ * light reflection slides across the glass once.
  */
 @Composable
 private fun NeonConnectButton(isRunning: Boolean, enabled: Boolean, onClick: () -> Unit) {
@@ -539,6 +563,7 @@ private fun NeonConnectButton(isRunning: Boolean, enabled: Boolean, onClick: () 
         if (isRunning) R.string.inetpulse_tap_to_disconnect else R.string.inetpulse_tap_to_connect
     )
     val glow = remember { Animatable(if (isRunning) 1f else 0f) }
+    val sweep = remember { Animatable(0f) }
     LaunchedEffect(isRunning) {
         if (isRunning) {
             glow.animateTo(1f, keyframes {
@@ -558,12 +583,19 @@ private fun NeonConnectButton(isRunning: Boolean, enabled: Boolean, onClick: () 
             glow.animateTo(0f, tween(260))
         }
     }
+    LaunchedEffect(isRunning) {
+        sweep.snapTo(0f)
+        if (isRunning) {
+            delay(220)                                   // right after the tubes flicker on
+            sweep.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
+        }
+    }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.96f else 1f, label = "neonPress")
     Spacer(
         modifier = Modifier
-            .size(260.dp)
+            .size(ConnectButtonSize)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -580,20 +612,18 @@ private fun NeonConnectButton(isRunning: Boolean, enabled: Boolean, onClick: () 
             )
             .drawWithCache {
                 val emblem = NeonEmblem(size.minDimension / 260f, Offset(size.width / 2f, size.height / 2f))
-                onDrawBehind { emblem.draw(this, glow.value) }
+                onDrawBehind { emblem.draw(this, glow.value, sweep.value) }
             }
     )
 }
 
-private fun starPath(cx: Float, cy: Float, outer: Float, inner: Float): Path = Path().apply {
-    for (i in 0 until 10) {
-        val r = if (i % 2 == 0) outer else inner
-        val a = -PI / 2 + i * PI / 5
-        val x = cx + (r * cos(a)).toFloat()
-        val y = cy + (r * sin(a)).toFloat()
-        if (i == 0) moveTo(x, y) else lineTo(x, y)
-    }
-    close()
+/** Power sign: an open ring with the gap at the top and a bar dropping into it. */
+private fun powerPath(c: Offset, u: Float): Path = Path().apply {
+    val r = 40f * u
+    val cy = c.y + 6f * u
+    arcTo(Rect(Offset(c.x, cy), r), startAngleDegrees = -58f, sweepAngleDegrees = 296f, forceMoveTo = true)
+    moveTo(c.x, cy - r - 8f * u)
+    lineTo(c.x, cy - 4f * u)
 }
 
 /** Geometry and paints of the emblem in a 260-unit square, built once per size. */
@@ -602,13 +632,35 @@ private class NeonEmblem(private val u: Float, private val c: Offset) {
     private val innerR = 88f * u
     private val ringW = 5f * u
     private val ring2W = 2.6f * u
-    private val starW = 4.6f * u
-    private val star = starPath(c.x, c.y + 4f * u, 50f * u, 20f * u)
-    private val starNative = star.asAndroidPath()
+    private val iconW = 5.2f * u
+    private val icon = powerPath(c, u)
+    private val iconNative = icon.asAndroidPath()
     private val gridClip = Path().apply { addOval(Rect(c, innerR)) }
     private val haze = Brush.radialGradient(
         listOf(NeonHaze.copy(alpha = 0.34f), Color.Transparent), center = c, radius = outerR * 1.3f
     )
+
+    // Glass dome over the whole emblem: dark depth at the edge, a soft glare on top, a thin bright rim.
+    private val glassR = outerR + 12f * u
+    private val glassClip = Path().apply { addOval(Rect(c, glassR)) }
+    private val glassDepth = Brush.radialGradient(
+        0f to Color.White.copy(alpha = 0.05f),
+        0.62f to Color.Transparent,
+        1f to Color.Black.copy(alpha = 0.32f),
+        center = Offset(c.x, c.y - glassR * 0.3f),
+        radius = glassR * 1.3f,
+    )
+    private val glareTop = c.y - glassR * 0.93f
+    private val glareBottom = c.y - glassR * 0.2f
+    private val glare = Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0f)), startY = glareTop, endY = glareBottom
+    )
+    private val rim = Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.03f), Color.White.copy(alpha = 0.14f)),
+        startY = c.y - glassR,
+        endY = c.y + glassR,
+    )
+
     // BlurMaskFilter draws on hardware-accelerated canvases only from Android 9 (API 28); below it
     // the glow falls back to wide translucent strokes. Remove the fallback when minSdk reaches 28.
     private val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
@@ -625,7 +677,7 @@ private class NeonEmblem(private val u: Float, private val c: Offset) {
     private fun DrawScope.tubes(color: Color, widthMul: Float) {
         drawCircle(color, radius = outerR, center = c, style = Stroke(width = ringW * widthMul))
         drawCircle(color, radius = innerR, center = c, style = Stroke(width = ring2W * widthMul))
-        drawPath(star, color, style = Stroke(width = starW * widthMul, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(icon, color, style = Stroke(width = iconW * widthMul, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 
     private fun DrawScope.nativeTubes(paint: android.graphics.Paint, color: Color, widthMul: Float) {
@@ -636,19 +688,20 @@ private class NeonEmblem(private val u: Float, private val c: Offset) {
             nc.drawCircle(c.x, c.y, outerR, paint)
             paint.strokeWidth = ring2W * widthMul
             nc.drawCircle(c.x, c.y, innerR, paint)
-            paint.strokeWidth = starW * widthMul
-            nc.drawPath(starNative, paint)
+            paint.strokeWidth = iconW * widthMul
+            nc.drawPath(iconNative, paint)
         }
     }
 
-    fun draw(scope: DrawScope, glow: Float) {
-        scope.drawEmblem(glow)
+    fun draw(scope: DrawScope, glow: Float, sweep: Float) {
+        scope.drawEmblem(glow, sweep)
     }
 
-    private fun DrawScope.drawEmblem(glow: Float) {
+    private fun DrawScope.drawEmblem(glow: Float, sweep: Float) {
         val lit = glow > 0.01f
+        if (lit) drawCircle(haze, radius = outerR * 1.3f, center = c, alpha = glow)
+        drawCircle(glassDepth, radius = glassR, center = c)
         if (lit) {
-            drawCircle(haze, radius = outerR * 1.3f, center = c, alpha = glow)
             clipPath(gridClip) {
                 val step = 16f * u
                 val line = NeonCyan.copy(alpha = 0.07f * glow)
@@ -678,48 +731,132 @@ private class NeonEmblem(private val u: Float, private val c: Offset) {
             tubes(NeonCyan.copy(alpha = glow), 1f)
             tubes(NeonCore.copy(alpha = 0.8f * glow), 0.35f)
         }
+        drawGlass(glow, sweep)
     }
-}
 
-@Composable
-private fun SubscriptionCard(expireMillis: Long) {
-    if (expireMillis <= 0L) return
-    val context = LocalContext.current
-    val locale = ConfigurationCompat.getLocales(LocalConfiguration.current).get(0) ?: Locale.getDefault()
-    val leftMillis = expireMillis - System.currentTimeMillis()
-    val days = ceil(leftMillis / DAY_MS).toInt()
-    val date = DateFormat.getDateInstance(DateFormat.LONG, locale).format(Date(expireMillis))
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
-            .widthIn(max = CardMaxWidth)
-            .fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (leftMillis <= 0L) {
-                Text(
-                    text = stringResource(R.string.inetpulse_sub_expired),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            } else {
-                Text(
-                    text = stringResource(R.string.inetpulse_sub_until, date),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = context.resources.getQuantityString(R.plurals.inetpulse_days_left, days, days),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (days <= 3) WarnColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+    /** Front surface of the glass: glare, rim, the neon reflected low in the dome, the one-off light sweep. */
+    private fun DrawScope.drawGlass(glow: Float, sweep: Float) {
+        val glareHalf = glassR * 0.64f
+        drawOval(glare, topLeft = Offset(c.x - glareHalf, glareTop), size = Size(glareHalf * 2f, glareBottom - glareTop))
+        drawCircle(rim, radius = glassR, center = c, style = Stroke(width = 1.4f * u))
+        if (glow > 0.01f) {
+            val r = glassR - 5f * u
+            drawArc(
+                color = NeonCyan.copy(alpha = 0.16f * glow),
+                startAngle = 28f,
+                sweepAngle = 124f,
+                useCenter = false,
+                topLeft = Offset(c.x - r, c.y - r),
+                size = Size(r * 2f, r * 2f),
+                style = Stroke(width = 2.4f * u, cap = StrokeCap.Round),
+            )
+        }
+        if (sweep > 0f && sweep < 1f) {
+            clipPath(glassClip) {
+                val travel = glassR * 2.8f
+                val x = c.x - travel / 2f + travel * sweep
+                val band = glassR * 0.34f
+                rotate(degrees = 24f, pivot = c) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            0.5f to Color.White.copy(alpha = 0.3f),
+                            1f to Color.Transparent,
+                            startX = x - band,
+                            endX = x + band,
+                        ),
+                        topLeft = Offset(x - band, c.y - glassR * 1.6f),
+                        size = Size(band * 2f, glassR * 3.2f),
+                    )
+                }
             }
         }
     }
 }
+
+/** Date skeleton for the subscription line: the year only when the term ends in another year. */
+internal fun subscriptionDateSkeleton(expireMillis: Long, nowMillis: Long): String {
+    val year = { ms: Long -> Calendar.getInstance().apply { timeInMillis = ms }.get(Calendar.YEAR) }
+    return if (year(expireMillis) == year(nowMillis)) "dMMMM" else "dMMMMy"
+}
+
+/** Subscription term in one short line: «Подписка до 1 декабря · осталось 2 дня». */
+@Composable
+private fun SubscriptionLine(expireMillis: Long) {
+    if (expireMillis <= 0L) return
+    val context = LocalContext.current
+    val locale = ConfigurationCompat.getLocales(LocalConfiguration.current).get(0) ?: Locale.getDefault()
+    val now = System.currentTimeMillis()
+    val leftMillis = expireMillis - now
+    val expiredText = stringResource(R.string.inetpulse_sub_expired)
+    val errorColor = MaterialTheme.colorScheme.error
+    val days = ceil(leftMillis / DAY_MS).toInt()
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, subscriptionDateSkeleton(expireMillis, now))
+    val untilText = stringResource(R.string.inetpulse_sub_until, SimpleDateFormat(pattern, locale).format(Date(expireMillis)))
+    val leftColor = if (days <= 3) WarnColor else MaterialTheme.colorScheme.onSurfaceVariant
+    val text = if (leftMillis <= 0L) {
+        buildAnnotatedString { withStyle(SpanStyle(color = errorColor)) { append(expiredText) } }
+    } else {
+        val left = context.resources.getQuantityString(R.plurals.inetpulse_days_left, days, days)
+            .replaceFirstChar { it.lowercase(locale) }
+        buildAnnotatedString {
+            append(untilText)
+            append("  ·  ")
+            withStyle(SpanStyle(color = leftColor)) { append(left) }
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.widthIn(max = CardMaxWidth),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+        )
+    }
+}
+
+/** Small «Продлить» / «Поддержка» pill; light runs around it while the VPN is on. */
+@Composable
+private fun SmallPillButton(text: String, light: State<Float>?, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .height(38.dp)
+            .runningLight(light, RoundedCornerShape(50)),
+    ) {
+        Box(Modifier.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+            Text(text = text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/**
+ * While the VPN is on ([light] is the lap 0..1, null when off) a short streak of neon runs around the
+ * button's edge. The lap is read only while drawing, so the button is redrawn, not recomposed, per frame.
+ */
+private fun Modifier.runningLight(light: State<Float>?, shape: Shape): Modifier =
+    if (light == null) this else drawWithCache {
+        val outline = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+        val stroke = Stroke(width = 1.6.dp.toPx())
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val turn = android.graphics.Matrix()
+        onDrawWithContent {
+            drawContent()
+            val shader = SweepGradientShader(center, LightColors, LightStops)
+            turn.setRotate(light.value * 360f, center.x, center.y)
+            shader.setLocalMatrix(turn)
+            drawPath(outline, ShaderBrush(shader), style = stroke)
+        }
+    }
 
 /**
  * «Вышла новая версия»: «Обновить» downloads the APK inside the app with a progress bar and opens the
