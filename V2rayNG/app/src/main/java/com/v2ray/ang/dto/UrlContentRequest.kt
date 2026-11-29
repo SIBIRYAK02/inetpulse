@@ -7,5 +7,7 @@ data class UrlContentRequest(
     val proxyUsername: String? = null,
     val proxyPassword: String? = null,
     val userAgent: String? = null,
-    val requestHeaders: String? = null
+    val requestHeaders: String? = null,
+    /** Device identity for our panel's device limit (InetPulseDevice); sent to the same origin only. */
+    val deviceHeaders: Map<String, String> = emptyMap(),
 )

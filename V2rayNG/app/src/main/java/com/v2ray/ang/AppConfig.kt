@@ -65,6 +65,12 @@ object AppConfig {
     const val INETPULSE_SUB_INTERVAL_MINUTES = 15L
     /** InetPulse: the admin's message (Announce header) already shown as a notification. */
     const val PREF_INETPULSE_LAST_ANNOUNCE = "pref_inetpulse_last_announce"
+
+    /** Hashed device id sent to our panel for the pass's device limit (InetPulseDevice). */
+    const val PREF_INETPULSE_HWID = "pref_inetpulse_hwid"
+
+    /** The last subscription update was refused: the pass has no free device slot for this phone. */
+    const val PREF_INETPULSE_DEVICE_LIMIT = "pref_inetpulse_device_limit"
     /** InetPulse: the first subscription was just added — connect once the servers arrive. */
     const val PREF_INETPULSE_AUTOCONNECT = "pref_inetpulse_autoconnect"
     /** InetPulse: one-time switch to Russian routing (banks and Gosuslugi go direct). */

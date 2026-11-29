@@ -3,7 +3,9 @@ package com.v2ray.ang.handler
 import android.content.Context
 import android.graphics.Bitmap
 import android.text.TextUtils
+import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.dto.SubscriptionUpdateResult
 import com.v2ray.ang.dto.UrlContentRequest
@@ -24,6 +26,7 @@ import com.v2ray.ang.fmt.V2rayNFmt
 import com.v2ray.ang.fmt.VlessFmt
 import com.v2ray.ang.fmt.VmessFmt
 import com.v2ray.ang.fmt.WireguardFmt
+import com.v2ray.ang.util.DeviceLimitReachedException
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
@@ -527,6 +530,9 @@ object AngConfigManager {
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()
             val proxyPassword = SettingsManager.getSocksPassword()
+            val app = AngApplication.application
+            val deviceHeaders = InetPulseDevice.headersFor(app, url)
+            var deviceLimitHit = false
 
             // Account info (traffic, expiry, support link) the panel sends in the response headers.
             var usageInfo: SubscriptionUsageInfo? = null
@@ -550,11 +556,13 @@ object AngConfigManager {
                         timeout = 15000,
                         httpPort = httpPort,
                         proxyUsername = proxyUsername,
-                        proxyPassword = proxyPassword
+                        proxyPassword = proxyPassword,
+                        deviceHeaders = deviceHeaders,
                     ),
                     captureUsageInfo
                 )
             } catch (e: Exception) {
+                if (e is DeviceLimitReachedException) deviceLimitHit = true
                 LogUtil.e(AppConfig.ANG_PACKAGE, "Update subscription: proxy not ready or other error", e)
                 ""
             }
@@ -564,20 +572,27 @@ object AngConfigManager {
                         UrlContentRequest(
                             url = url,
                             userAgent = userAgent,
-                            requestHeaders = requestHeaders
+                            requestHeaders = requestHeaders,
+                            deviceHeaders = deviceHeaders,
                         ),
                         captureUsageInfo
                     )
                 } catch (e: Exception) {
+                    if (e is DeviceLimitReachedException) deviceLimitHit = true
                     LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
-                    lastSubError = "не удалось скачать: " + (e.message ?: e.javaClass.simpleName)
+                    lastSubError = app.getString(R.string.inetpulse_sub_err_download, e.message ?: e.javaClass.simpleName)
                     ""
                 }
             }
             if (configText.isEmpty()) {
-                if (lastSubError == null) lastSubError = "сервер вернул пустой ответ"
+                if (deviceLimitHit) {
+                    InetPulseDevice.setLimitReached(true)
+                    lastSubError = app.getString(R.string.inetpulse_device_limit)
+                }
+                if (lastSubError == null) lastSubError = app.getString(R.string.inetpulse_sub_err_empty)
                 return SubscriptionUpdateResult(failureCount = 1)
             }
+            if (deviceHeaders.isNotEmpty()) InetPulseDevice.setLimitReached(false)
 
             val count = parseConfigViaSub(configText, it.guid, false)
             if (count <= 0) lastSubError = describeSubResponse(configText)

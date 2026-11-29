@@ -13,6 +13,7 @@ class InetPulseBotLinkTest {
         val sub = "https://inzuba.top:2096/f20t0y4cj3ivvtdi/d1m0nSub2026abcd"
         assertEquals("$bot?start=r_d1m0nSub2026abcd", inetPulseBotLink(bot, sub, hosts, 'r'))
         assertEquals("$bot?start=h_d1m0nSub2026abcd", inetPulseBotLink(bot, "$sub/?x=1", hosts, 'h'))
+        assertEquals("$bot?start=d_d1m0nSub2026abcd", inetPulseBotLink(bot, sub, hosts, 'd'))
     }
 
     @Test

@@ -100,6 +100,7 @@ import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.extension.toast
+import com.v2ray.ang.handler.InetPulseDevice
 import com.v2ray.ang.handler.InetPulseEmbeddedPass
 import com.v2ray.ang.handler.InetPulseUpdater
 import com.v2ray.ang.handler.MmkvManager
@@ -193,6 +194,7 @@ internal data class SimpleHomeInfo(
     val supportUrl: String? = null,
     val subUrl: String? = null,
     val announce: String? = null,
+    val deviceLimit: Boolean = false,
 )
 
 private suspend fun loadSimpleHomeInfo(groups: List<GroupMapItem>, selectedGuid: String?): SimpleHomeInfo =
@@ -218,6 +220,7 @@ private suspend fun loadSimpleHomeInfo(groups: List<GroupMapItem>, selectedGuid:
             supportUrl = usage?.supportUrl,
             subUrl = subscription?.url,
             announce = usage?.announce?.trim()?.takeIf { it.isNotEmpty() },
+            deviceLimit = InetPulseDevice.limitReached(),
         )
     }
 
@@ -234,7 +237,8 @@ fun SimpleHome(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val info by produceState(SimpleHomeInfo(), groups, selectedGuid) {
+    // Re-read after a manual refresh too: a refused update (device limit) does not change the groups.
+    val info by produceState(SimpleHomeInfo(), groups, selectedGuid, refreshing) {
         value = loadSimpleHomeInfo(groups, selectedGuid)
     }
     // Fresh install or a new subscription: choose the first server so «Подключить» works at once,
@@ -322,6 +326,10 @@ fun SimpleHome(
         update?.let { found ->
             UpdateBanner(version = found.latestVersion.orEmpty(), githubUrl = found.downloadUrl)
             Spacer(Modifier.height(12.dp))
+        }
+        if (info.deviceLimit) {
+            DeviceLimitBanner { Utils.openUri(context, inetPulseBotLink(botUrl, info.subUrl, subHosts, 'd')) }
+            Spacer(Modifier.height(8.dp))
         }
         info.announce?.let { text ->
             AnnounceBanner(text)
@@ -413,6 +421,32 @@ private fun RefreshChip(refreshing: Boolean, light: State<Float>?, onClick: () -
                     .size(18.dp)
                     .graphicsLayer { rotationZ = turn.value },
             )
+        }
+    }
+}
+
+/**
+ * The panel refused this phone: every device slot of the pass is taken. The button opens the bot with
+ * `?start=d_<subId>`, where the friend can add a device to the pass.
+ */
+@Composable
+private fun DeviceLimitBanner(onAdd: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = WarnColor.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, WarnColor.copy(alpha = 0.35f)),
+        modifier = Modifier.widthIn(max = CardMaxWidth),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = stringResource(R.string.inetpulse_device_limit),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            TextButton(onClick = onAdd) {
+                Text(stringResource(R.string.inetpulse_device_add), color = WarnColor)
+            }
         }
     }
 }

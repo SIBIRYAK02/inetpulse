@@ -22,6 +22,9 @@ import java.net.URI
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
+/** The panel refused the subscription: every device slot of the pass is taken by other devices. */
+class DeviceLimitReachedException : IOException("device limit reached")
+
 object HttpUtil {
 
     /**
@@ -189,6 +192,12 @@ object HttpUtil {
                     } catch (_: IllegalArgumentException) {
                     }
                 }
+                for ((key, value) in request.deviceHeaders) {
+                    try {
+                        requestBuilder.header(key, value)
+                    } catch (_: IllegalArgumentException) {
+                    }
+                }
             }
             client.newCall(requestBuilder.build()).execute().use { response ->
                 when {
@@ -212,6 +221,10 @@ object HttpUtil {
                     response.isSuccessful -> {
                         onResponseHeaders?.invoke(response.headers)
                         return response.body?.string() ?: ""
+                    }
+
+                    response.header("X-Hwid-Max-Devices-Reached").equals("true", ignoreCase = true) -> {
+                        throw DeviceLimitReachedException()
                     }
 
                     else -> {

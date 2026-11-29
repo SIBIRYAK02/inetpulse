@@ -633,6 +633,10 @@
     <string name="inetpulse_moved_title">VPN переехал на новый сервер</string>
     <string name="inetpulse_moved_text">Старый сервер закрыли — InetPulse уже переподключился, ничего делать не нужно.</string>
     <string name="inetpulse_announce_title">Сообщение InetPulse</string>
+    <string name="inetpulse_sub_err_download">не удалось скачать: %1$s</string>
+    <string name="inetpulse_sub_err_empty">сервер вернул пустой ответ</string>
+    <string name="inetpulse_device_limit">Это устройство не помещается в подписку: она уже занята другими устройствами. Добавь устройство в боте.</string>
+    <string name="inetpulse_device_add">Добавить устройство</string>
     <string name="inetpulse_ping_check">Проверить пинг</string>
     <string name="inetpulse_ping_ms">%1$d мс</string>
     <string name="inetpulse_ping_fail">нет ответа</string>
