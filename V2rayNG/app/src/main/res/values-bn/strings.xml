@@ -616,6 +616,12 @@
     </plurals>
     <string name="inetpulse_update_title">New version %1$s is out</string>
     <string name="inetpulse_update_button">Update</string>
+    <string name="inetpulse_update_downloading">Downloading update… %1$d%%</string>
+    <string name="inetpulse_update_downloading_nosize">Downloading update…</string>
+    <string name="inetpulse_update_install">Install</string>
+    <string name="inetpulse_update_failed">Update was not downloaded</string>
+    <string name="inetpulse_update_retry">Retry</string>
+    <string name="inetpulse_update_browser">Download in browser</string>
     <string name="inetpulse_ping">Ping</string>
     <string name="inetpulse_ping_check">Check ping</string>
     <string name="inetpulse_ping_ms">%1$d ms</string>

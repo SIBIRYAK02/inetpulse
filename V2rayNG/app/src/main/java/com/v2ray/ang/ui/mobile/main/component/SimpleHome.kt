@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -37,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,13 +77,16 @@ import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.InetPulseEmbeddedPass
+import com.v2ray.ang.handler.InetPulseUpdater
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.UpdateCheckerManager
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainStatus
+import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
@@ -268,10 +273,7 @@ fun SimpleHome(
             }
         }
         update?.let { found ->
-            UpdateBanner(
-                version = found.latestVersion.orEmpty(),
-                onUpdate = { found.downloadUrl?.let { Utils.openUri(context, it) } },
-            )
+            UpdateBanner(version = found.latestVersion.orEmpty(), githubUrl = found.downloadUrl)
             Spacer(Modifier.height(12.dp))
         }
         Spacer(Modifier.height(8.dp))
@@ -568,8 +570,55 @@ private fun SubscriptionCard(expireMillis: Long) {
     }
 }
 
+/**
+ * «Вышла новая версия»: «Обновить» downloads the APK inside the app with a progress bar and opens the
+ * system installer by itself. If the download fails — «Ещё раз» or the old way through the browser.
+ */
 @Composable
-private fun UpdateBanner(version: String, onUpdate: () -> Unit) {
+private fun UpdateBanner(version: String, githubUrl: String?) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val serverApkUrl = stringResource(R.string.inetpulse_apk_url)
+    var progress by remember { mutableStateOf<Int?>(null) }     // null — idle, -1 — size unknown, 0..100
+    var apk by remember { mutableStateOf<java.io.File?>(null) }
+    var failed by remember { mutableStateOf(false) }
+
+    fun openInBrowser() {
+        githubUrl?.let { Utils.openUri(context, it) }
+    }
+
+    fun install(file: java.io.File) {
+        try {
+            InetPulseUpdater.install(context, file)
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "InetPulse update: installer did not open", e)
+            openInBrowser()
+        }
+    }
+
+    fun start() {
+        apk?.takeIf { it.exists() }?.let { install(it); return }
+        if (progress != null) return
+        failed = false
+        progress = 0
+        scope.launch {
+            try {
+                val file = InetPulseUpdater.download(context, InetPulseUpdater.sources(serverApkUrl, githubUrl)) {
+                    progress = it
+                }
+                apk = file
+                progress = null
+                install(file)
+            } catch (cancelled: CancellationException) {
+                progress = null
+                throw cancelled
+            } catch (e: Exception) {
+                progress = null
+                failed = true
+            }
+        }
+    }
+
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -577,18 +626,56 @@ private fun UpdateBanner(version: String, onUpdate: () -> Unit) {
             .widthIn(max = CardMaxWidth)
             .fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.inetpulse_update_title, version),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onUpdate) {
-                Text(stringResource(R.string.inetpulse_update_button))
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val p = progress
+                Text(
+                    text = when {
+                        p != null && p >= 0 -> stringResource(R.string.inetpulse_update_downloading, p)
+                        p != null -> stringResource(R.string.inetpulse_update_downloading_nosize)
+                        failed -> stringResource(R.string.inetpulse_update_failed)
+                        else -> stringResource(R.string.inetpulse_update_title, version)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 12.dp),
+                )
+                if (p == null) {
+                    TextButton(onClick = { start() }) {
+                        Text(
+                            stringResource(
+                                when {
+                                    apk != null -> R.string.inetpulse_update_install
+                                    failed -> R.string.inetpulse_update_retry
+                                    else -> R.string.inetpulse_update_button
+                                }
+                            )
+                        )
+                    }
+                }
+            }
+            progress?.let { p ->
+                if (p >= 0) {
+                    LinearProgressIndicator(
+                        progress = { p / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 8.dp, bottom = 4.dp),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 8.dp, bottom = 4.dp),
+                    )
+                }
+            }
+            if (failed && githubUrl != null) {
+                TextButton(onClick = { openInBrowser() }) {
+                    Text(stringResource(R.string.inetpulse_update_browser))
+                }
             }
         }
     }

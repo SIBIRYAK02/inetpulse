@@ -622,6 +622,12 @@
     </plurals>
     <string name="inetpulse_update_title">Вышла новая версия %1$s</string>
     <string name="inetpulse_update_button">Обновить</string>
+    <string name="inetpulse_update_downloading">Скачиваю обновление… %1$d%%</string>
+    <string name="inetpulse_update_downloading_nosize">Скачиваю обновление…</string>
+    <string name="inetpulse_update_install">Установить</string>
+    <string name="inetpulse_update_failed">Обновление не скачалось</string>
+    <string name="inetpulse_update_retry">Ещё раз</string>
+    <string name="inetpulse_update_browser">Скачать через браузер</string>
     <string name="inetpulse_ping">Пинг</string>
     <string name="inetpulse_ping_check">Проверить пинг</string>
     <string name="inetpulse_ping_ms">%1$d мс</string>
